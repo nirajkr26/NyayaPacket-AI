@@ -10,6 +10,7 @@ import { sendSuccess, sendError } from "../utils/response.js";
 import { handleVerifyCase, handleGetVerifications } from "./timeline.js";
 import { ValidationError, ForbiddenError, NotFoundError } from "../utils/errors.js";
 import { prisma } from "../lib/prisma.js";
+import { caseEvents, type CaseStreamEvent } from "../services/events/caseEvents.js";
 
 export const casesRouter = Router();
 
@@ -174,4 +175,50 @@ casesRouter.patch("/:id", async (req: Request, res: Response, next: NextFunction
  */
 casesRouter.post("/:id/verify", handleVerifyCase);
 casesRouter.get("/:id/verifications", handleGetVerifications);
+
+/**
+ * GET /api/v1/cases/:id/events
+ * Real-time Server-Sent Events (SSE) stream for live job progress
+ */
+casesRouter.get("/:id/events", async (req: Request, res: Response) => {
+  const caseId = req.params.id as string;
+  const access = await canAccessCase({
+    user: req.user!,
+    caseId,
+    scope: "VIEW_CASE_SUMMARY",
+  });
+  if (!access.allowed) {
+    res.status(access.statusCode || 403).json({
+      success: false,
+      message: access.reason || "Access denied",
+    });
+    return;
+  }
+
+  // Set SSE Headers
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+  });
+  res.write(`data: ${JSON.stringify({ type: "CONNECTED", caseId, timestamp: new Date().toISOString() })}\n\n`);
+
+  const onCaseUpdate = (event: CaseStreamEvent) => {
+    res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+
+  caseEvents.on(`case:${caseId}`, onCaseUpdate);
+
+  // Periodic heartbeat to prevent proxy timeout
+  const heartbeatTimer = setInterval(() => {
+    res.write(`: heartbeat\n\n`);
+  }, 20000);
+
+  req.on("close", () => {
+    clearInterval(heartbeatTimer);
+    caseEvents.off(`case:${caseId}`, onCaseUpdate);
+    res.end();
+  });
+});
+
 

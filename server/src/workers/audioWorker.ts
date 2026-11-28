@@ -3,6 +3,7 @@ import { prisma } from "../lib/prisma.js";
 import { logger } from "../utils/logger.js";
 import { env } from "../config/env.js";
 import { generatePresignedDownloadUrl } from "../services/storage/s3Client.js";
+import { caseEvents } from "../services/events/caseEvents.js";
 
 export async function processAudioTranscription(evidenceId: string, storageKey: string) {
   logger.info({ evidenceId, storageKey }, "Starting Deepgram audio transcription");
@@ -48,14 +49,22 @@ export async function processAudioTranscription(evidenceId: string, storageKey: 
     }
 
     // 3. Persist transcript and mark COMPLETED
-    await prisma.evidence.update({
+    const updated = await prisma.evidence.update({
       where: { id: evidenceId },
       data: {
         extractedText: transcript,
         processingStatus: ProcessingStatus.COMPLETED,
         processedAt: new Date(),
       },
+      select: { id: true, caseId: true, processingStatus: true },
     });
+
+    if (updated?.caseId) {
+      caseEvents.notifyCaseUpdate(updated.caseId, "EVIDENCE_UPDATED", {
+        evidenceId,
+        status: ProcessingStatus.COMPLETED,
+      });
+    }
 
     logger.info({ evidenceId }, "Audio transcription completed successfully");
     return { success: true, evidenceId };

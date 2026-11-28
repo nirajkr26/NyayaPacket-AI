@@ -3,6 +3,7 @@ import { createRedisConnection } from "../lib/redis.js";
 import { logger } from "../utils/logger.js";
 import { PDF_QUEUE_NAME, type PdfGenerationJobData } from "../queues/pdfQueue.js";
 import { generateCasePacket } from "../services/pdf/packetService.js";
+import { caseEvents } from "../services/events/caseEvents.js";
 
 export function createPdfWorker(): Worker<PdfGenerationJobData> {
   const pdfRedis = createRedisConnection();
@@ -28,6 +29,11 @@ export function createPdfWorker(): Worker<PdfGenerationJobData> {
 
   worker.on("completed", (job) => {
     logger.info({ jobId: job.id, caseId: job.data.caseId }, "PDF generation job completed");
+    if (job.data.caseId) {
+      caseEvents.notifyCaseUpdate(job.data.caseId, "PACKET_UPDATED", {
+        jobId: job.id,
+      });
+    }
   });
 
   worker.on("failed", (job, err) => {

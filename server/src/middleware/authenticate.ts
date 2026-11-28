@@ -14,14 +14,18 @@ declare global {
 
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   try {
+    let token: string | undefined;
+
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      throw new UnauthorizedError("Authentication required. Please provide a Bearer token.");
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.split(" ")[1]?.trim();
+    } else if (req.query && typeof req.query.token === "string") {
+      // Support SSE EventSource authentication query parameter
+      token = req.query.token.trim();
     }
 
-    const token = authHeader.split(" ")[1]?.trim();
     if (!token) {
-      throw new UnauthorizedError("Invalid or empty Bearer token");
+      throw new UnauthorizedError("Authentication required. Please provide a Bearer token or token query parameter.");
     }
 
     // 1. Cryptographically verify token

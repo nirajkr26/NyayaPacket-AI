@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import {
@@ -64,6 +64,31 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
       return hasPending ? 4000 : false;
     },
   });
+
+  // Listen for real-time SSE updates for the case
+  useEffect(() => {
+    const token = localStorage.getItem("nyayapacket_token");
+    if (!token) return;
+
+    // Use native EventSource or polyfill via fetch
+    const eventSource = new EventSource(`/api/v1/cases/${caseId}/events?token=${encodeURIComponent(token)}`);
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === "EVIDENCE_UPDATED") {
+          queryClient.invalidateQueries({ queryKey: ["case-evidence", caseId] });
+          refetch();
+        }
+      } catch {
+        // Heartbeat or malformed
+      }
+    };
+
+    return () => {
+      eventSource.close();
+    };
+  }, [caseId, queryClient, refetch]);
 
   // Calculate client-side SHA-256 hash using Web Crypto API
   const computeSHA256 = async (file: File): Promise<string> => {

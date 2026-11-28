@@ -6,6 +6,7 @@ import {
   type AiAnalysisJobData,
 } from "../queues/aiAnalysisQueue.js";
 import { runCaseAnalysis } from "../services/ai/caseAnalysisService.js";
+import { caseEvents } from "../services/events/caseEvents.js";
 
 export function createAiAnalysisWorker(): Worker<AiAnalysisJobData> {
   const aiRedis = createRedisConnection();
@@ -31,6 +32,11 @@ export function createAiAnalysisWorker(): Worker<AiAnalysisJobData> {
 
   worker.on("completed", (job) => {
     logger.info({ jobId: job.id, caseId: job.data.caseId }, "AI analysis job completed");
+    if (job.data.caseId) {
+      caseEvents.notifyCaseUpdate(job.data.caseId, "TIMELINE_UPDATED", {
+        jobId: job.id,
+      });
+    }
   });
 
   worker.on("failed", (job, err) => {
