@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,14 +10,22 @@ import {
   Search,
   Clock,
   Shield,
-  Layers,
   Sparkles,
-  ShoppingBag,
-  Home,
-  Briefcase,
-  Coins,
-  ShieldAlert,
   Zap,
+  LayoutGrid,
+  List,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  Circle,
+  FileText,
+  Users,
+  MapPin,
+  SlidersHorizontal,
+  X,
+  Activity,
+  Archive,
+  Scale,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { useAuth } from "../../context/AuthContext";
@@ -25,19 +33,24 @@ import { Card, CardHeader, CardTitle, CardContent } from "../../components/ui/Ca
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Input } from "../../components/ui/Input";
+import { Textarea } from "../../components/ui/Textarea";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { formatDate } from "../../lib/utils";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/Dialog";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../components/ui/Table";
+import { formatDate, formatDateTime, cn } from "../../lib/utils";
 
 export interface CaseListItem {
   id: string;
   caseNumber: string;
   title: string;
+  description?: string | null;
   status: string;
-  priority: string;
+  priority: "LOW" | "NORMAL" | "HIGH" | "URGENT";
   incidentDate?: string | null;
   city?: string | null;
   state?: string | null;
   createdAt: string;
+  updatedAt: string;
   category: {
     id: string;
     name: string;
@@ -46,7 +59,35 @@ export interface CaseListItem {
   _count?: {
     evidence: number;
     timelineEvents: number;
+    parties: number;
+    packets: number;
     accessGrants: number;
+    actionItems: number;
+  };
+}
+
+interface UrgentActionItem {
+  id: string;
+  title: string;
+  status: string;
+  dueDate?: string | null;
+  case: {
+    id: string;
+    caseNumber: string;
+    title: string;
+  };
+}
+
+interface RecentActivityItem {
+  id: string;
+  oldStatus?: string | null;
+  newStatus: string;
+  note?: string | null;
+  createdAt: string;
+  case: {
+    id: string;
+    caseNumber: string;
+    title: string;
   };
 }
 
@@ -56,27 +97,93 @@ interface DashboardStats {
   verificationNeeded: number;
   pendingConsultations: number;
   pendingActionItems: number;
+  urgentActionItems?: UrgentActionItem[];
+  recentActivity?: RecentActivityItem[];
+}
+
+interface CategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+}
+
+const LIFECYCLE_STAGES = [
+  { key: "INTAKE", label: "Intake" },
+  { key: "EVIDENCE", label: "Evidence" },
+  { key: "TIMELINE", label: "Timeline" },
+  { key: "VERIFIED", label: "Sign-off" },
+  { key: "READY", label: "Dossier" },
+];
+
+function getLifecycleStepIndex(c: CaseListItem): number {
+  if (c.status === "READY_FOR_LAWYER" || c.status === "ACTION_PLAN_ACTIVE" || c.status === "CLOSED") return 4;
+  if (c.status === "CITIZEN_VERIFICATION") return 3;
+  if ((c._count?.timelineEvents || 0) > 0) return 2;
+  if (c.status === "EVIDENCE_COLLECTION" || (c._count?.evidence || 0) > 0) return 1;
+  return 0;
+}
+
+function getNextRecommendedAction(c: CaseListItem): { label: string; tab?: string } {
+  switch (c.status) {
+    case "NEW_CASE":
+    case "INTERVIEW_IN_PROGRESS":
+      return { label: "Continue AI Intake", tab: "interview" };
+    case "EVIDENCE_COLLECTION":
+      return { label: "Upload Evidence", tab: "evidence" };
+    case "CITIZEN_VERIFICATION":
+      return { label: "Verify Timeline", tab: "timeline" };
+    case "READY_FOR_LAWYER":
+      return { label: "View Court Dossier", tab: "packets" };
+    case "ACTION_PLAN_ACTIVE":
+      return { label: "Open Collaboration", tab: "collaboration" };
+    default:
+      return { label: "Open Matter" };
+  }
 }
 
 export function CitizenDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [priorityFilter, setPriorityFilter] = useState("ALL");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState<"createdAt" | "updatedAt" | "incidentDate" | "priority">("createdAt");
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
 
-  // Fetch dashboard metrics
+  // Edit Modal State
+  const [editingCase, setEditingCase] = useState<CaseListItem | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editPriority, setEditPriority] = useState<CaseListItem["priority"]>("NORMAL");
+  const [editIncidentDate, setEditIncidentDate] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editState, setEditState] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+
+  // Delete Confirmation State
+  const [deletingCase, setDeletingCase] = useState<CaseListItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Fetch dashboard metrics & action feed
   const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
     queryKey: ["citizen-stats"],
     queryFn: async () => {
       const res = await api.get<DashboardStats>("/cases/dashboard/stats");
-      return res.data || {
-        totalCases: 0,
-        activeCases: 0,
-        verificationNeeded: 0,
-        pendingConsultations: 0,
-        pendingActionItems: 0,
-      };
+      return (
+        res.data || {
+          totalCases: 0,
+          activeCases: 0,
+          verificationNeeded: 0,
+          pendingConsultations: 0,
+          pendingActionItems: 0,
+          urgentActionItems: [],
+          recentActivity: [],
+        }
+      );
     },
   });
 
@@ -84,16 +191,16 @@ export function CitizenDashboard() {
   const { data: cases, isLoading: casesLoading } = useQuery<CaseListItem[]>({
     queryKey: ["citizen-cases"],
     queryFn: async () => {
-      const res = await api.get<CaseListItem[]>("/cases?limit=50");
+      const res = await api.get<CaseListItem[]>("/cases?limit=100");
       return res.data || [];
     },
   });
 
-  // Fetch categories for quick launchpad
-  const { data: categories } = useQuery<any[]>({
+  // Fetch categories for filter & dynamic launchpad
+  const { data: categories } = useQuery<CategoryItem[]>({
     queryKey: ["categories"],
     queryFn: async () => {
-      const res = await api.get<any[]>("/categories");
+      const res = await api.get<CategoryItem[]>("/categories");
       return res.data || [];
     },
   });
@@ -101,13 +208,18 @@ export function CitizenDashboard() {
   // Quick seed sample case mutation
   const seedCaseMutation = useMutation({
     mutationFn: async () => {
-      const consumerCat = categories?.find(
-        (c) => c.slug.includes("consumer") || c.name.toLowerCase().includes("consumer")
-      ) || categories?.[0];
+      const consumerCat =
+        categories?.find((c) => c.slug.includes("consumer") || c.name.toLowerCase().includes("consumer")) ||
+        categories?.[0];
+
+      if (!consumerCat) {
+        throw new Error("No active dispute categories available.");
+      }
 
       const res = await api.post("/cases", {
-        categoryId: consumerCat?.id || "cmvxtqrsy0000fxoyimojwt1x",
+        categoryId: consumerCat.id,
         title: "Defective Laptop & Warranty Denial Claim",
+        priority: "HIGH",
         description:
           "Purchased gaming laptop from TechRetail India on October 14. Motherboard failed within 10 days of delivery. Authorized service center denied warranty claim citing frivolous wear-and-tear.",
         incidentDate: "2026-10-14",
@@ -116,7 +228,7 @@ export function CitizenDashboard() {
         parties: [
           {
             name: "TechRetail India Private Limited",
-            relationship: "Merchant / Vendor",
+            relationship: "Vendor / Merchant",
             organization: "TechRetail E-Commerce",
             contactInfo: "support@techretail.in",
             description: "Authorized online electronics seller",
@@ -134,419 +246,937 @@ export function CitizenDashboard() {
     },
   });
 
-  const filteredCases = (cases || []).filter((c) => {
-    const matchesSearch =
-      c.title.toLowerCase().includes(search.toLowerCase()) ||
-      c.caseNumber.toLowerCase().includes(search.toLowerCase()) ||
-      c.category?.name?.toLowerCase().includes(search.toLowerCase());
-
-    if (!matchesSearch) return false;
-    if (statusFilter === "ALL") return true;
-    return c.status === statusFilter;
+  // Update case mutation
+  const updateCaseMutation = useMutation({
+    mutationFn: async (payload: { id: string; data: Record<string, any> }) => {
+      const res = await api.patch(`/cases/${payload.id}`, payload.data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["citizen-cases"] });
+      queryClient.invalidateQueries({ queryKey: ["citizen-stats"] });
+      setEditingCase(null);
+      setEditError(null);
+    },
+    onError: (err: any) => {
+      setEditError(err?.message || "Failed to update matter details.");
+    },
   });
+
+  // Archive case mutation
+  const archiveCaseMutation = useMutation({
+    mutationFn: async (caseId: string) => {
+      const res = await api.patch(`/cases/${caseId}`, {
+        status: "ARCHIVED",
+        statusNote: "Archived by citizen from dashboard",
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["citizen-cases"] });
+      queryClient.invalidateQueries({ queryKey: ["citizen-stats"] });
+    },
+  });
+
+  // Delete case mutation
+  const deleteCaseMutation = useMutation({
+    mutationFn: async (caseId: string) => {
+      const res = await api.delete(`/cases/${caseId}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["citizen-cases"] });
+      queryClient.invalidateQueries({ queryKey: ["citizen-stats"] });
+      setDeletingCase(null);
+      setDeleteError(null);
+    },
+    onError: (err: any) => {
+      setDeleteError(err?.message || "Unable to delete this matter.");
+    },
+  });
+
+  // Toggle action item completion directly from dashboard
+  const toggleActionItemMutation = useMutation({
+    mutationFn: async ({ caseId, itemId }: { caseId: string; itemId: string }) => {
+      const res = await api.patch(`/cases/${caseId}/action-items/${itemId}`, {
+        status: "COMPLETED",
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["citizen-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["citizen-cases"] });
+    },
+  });
+
+  const openEditModal = (c: CaseListItem) => {
+    setEditingCase(c);
+    setEditTitle(c.title);
+    setEditPriority(c.priority || "NORMAL");
+    setEditIncidentDate(c.incidentDate ? c.incidentDate.slice(0, 10) : "");
+    setEditCity(c.city || "");
+    setEditState(c.state || "");
+    setEditDescription(c.description || "");
+    setEditError(null);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCase) return;
+    if (editTitle.trim().length < 3) {
+      setEditError("Matter title must be at least 3 characters.");
+      return;
+    }
+    updateCaseMutation.mutate({
+      id: editingCase.id,
+      data: {
+        title: editTitle.trim(),
+        priority: editPriority,
+        incidentDate: editIncidentDate || null,
+        city: editCity.trim() || null,
+        state: editState.trim() || null,
+        description: editDescription.trim() || null,
+      },
+    });
+  };
+
+  const priorityRank: Record<string, number> = { URGENT: 4, HIGH: 3, NORMAL: 2, LOW: 1 };
+
+  const filteredCases = useMemo(() => {
+    const list = (cases || []).filter((c) => {
+      const term = search.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        c.title.toLowerCase().includes(term) ||
+        c.caseNumber.toLowerCase().includes(term) ||
+        c.category?.name?.toLowerCase().includes(term) ||
+        (c.city || "").toLowerCase().includes(term);
+
+      if (!matchesSearch) return false;
+      if (statusFilter !== "ALL" && c.status !== statusFilter) return false;
+      if (priorityFilter !== "ALL" && c.priority !== priorityFilter) return false;
+      if (categoryFilter !== "ALL" && c.category?.id !== categoryFilter) return false;
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "priority") {
+        return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0);
+      }
+      if (sortBy === "incidentDate") {
+        const da = a.incidentDate ? new Date(a.incidentDate).getTime() : 0;
+        const db = b.incidentDate ? new Date(b.incidentDate).getTime() : 0;
+        return db - da;
+      }
+      if (sortBy === "updatedAt") {
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [cases, search, statusFilter, priorityFilter, categoryFilter, sortBy]);
+
+  const hasActiveFilters =
+    search.trim().length > 0 || statusFilter !== "ALL" || priorityFilter !== "ALL" || categoryFilter !== "ALL";
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setPriorityFilter("ALL");
+    setCategoryFilter("ALL");
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "NEW_CASE":
       case "INTERVIEW_IN_PROGRESS":
-        return <Badge variant="secondary" className="text-[10px]">In Intake</Badge>;
+        return (
+          <Badge variant="secondary" className="text-[10px]">
+            In Intake
+          </Badge>
+        );
       case "EVIDENCE_COLLECTION":
-        return <Badge variant="accent" className="text-[10px]">Evidence Phase</Badge>;
+        return (
+          <Badge variant="accent" className="text-[10px]">
+            Evidence Phase
+          </Badge>
+        );
       case "CITIZEN_VERIFICATION":
-        return <Badge variant="warning" className="text-[10px]">Verification Needed</Badge>;
+        return (
+          <Badge variant="warning" className="text-[10px]">
+            Sign-off Needed
+          </Badge>
+        );
       case "READY_FOR_LAWYER":
-        return <Badge variant="success" className="text-[10px]">Packet Ready</Badge>;
+        return (
+          <Badge variant="success" className="text-[10px]">
+            Dossier Ready
+          </Badge>
+        );
       case "ACTION_PLAN_ACTIVE":
-        return <Badge variant="default" className="text-[10px]">Action Plan Active</Badge>;
+        return (
+          <Badge variant="default" className="text-[10px]">
+            Advocate Active
+          </Badge>
+        );
+      case "ARCHIVED":
+        return (
+          <Badge variant="outline" className="text-[10px] text-muted-foreground">
+            Archived
+          </Badge>
+        );
       default:
-        return <Badge variant="outline" className="text-[10px]">{status}</Badge>;
+        return (
+          <Badge variant="outline" className="text-[10px]">
+            {status}
+          </Badge>
+        );
+    }
+  };
+
+  const getPriorityBadge = (priority: CaseListItem["priority"]) => {
+    switch (priority) {
+      case "URGENT":
+        return (
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            Urgent
+          </span>
+        );
+      case "HIGH":
+        return (
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/20">
+            High
+          </span>
+        );
+      case "LOW":
+        return (
+          <span className="inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-muted text-muted-foreground">
+            Low
+          </span>
+        );
+      default:
+        return null;
     }
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Executive Welcome & Top Action Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-border/80 bg-gradient-to-br from-card via-card/90 to-primary/5 p-6 sm:p-8 shadow-md">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-primary/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-        <div className="absolute bottom-0 left-1/3 w-64 h-64 bg-accent/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
-                Welcome back, {user?.fullName || "Citizen"}
-              </h1>
-              <Badge variant="accent" className="text-[11px] font-semibold py-0.5 px-2.5 gap-1.5 shadow-sm">
-                <Shield className="w-3 h-3" /> DPDP Zero-Trust Client Vault
-              </Badge>
-            </div>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Transform your personal disputes, receipts, and narrative evidence into verifiable, lawyer-ready legal dossiers compliant with the Indian Legal Framework.
-            </p>
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Command Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-border/80">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
+              Legal Matters
+            </h1>
+            <Badge variant="outline" className="text-[10px] font-semibold gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5">
+              <Shield className="w-3 h-3" /> Zero-Trust Vault
+            </Badge>
           </div>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Welcome back, <span className="font-semibold text-foreground">{user?.fullName || "Citizen"}</span>. Manage your disputes, verify facts, and share court-ready dossiers with advocates.
+          </p>
+        </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch gap-3 shrink-0">
-            <Link to="/dashboard/cases/new">
-              <Button
-                variant="default"
-                size="lg"
-                className="gap-2 font-bold shadow-md hover:shadow-primary/20 hover:scale-[1.02] transition-all w-full sm:w-auto"
-              >
-                <PlusCircle className="w-4 h-4" /> Start New Case
-              </Button>
-            </Link>
-          </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs font-semibold h-10"
+            onClick={() => seedCaseMutation.mutate()}
+            isLoading={seedCaseMutation.isPending}
+            title="Create a pre-populated sample consumer case to explore the workspace"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-500" />
+            <span className="hidden sm:inline">Sample Matter</span>
+          </Button>
+          <Link to="/dashboard/cases/new">
+            <Button variant="default" size="default" className="gap-2 font-bold shadow-sm h-10">
+              <PlusCircle className="w-4 h-4" /> New Legal Matter
+            </Button>
+          </Link>
         </div>
       </div>
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Cases */}
-        <Card className="glass-card border-border/80 relative overflow-hidden group hover:border-blue-500/40">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-600" />
-          <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4 sm:px-5">
-            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Total Cases
-            </CardTitle>
-            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center">
-              <FolderLock className="w-4 h-4" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-5 pb-4">
-            {statsLoading ? (
-              <Skeleton className="h-8 w-16 shimmer" />
-            ) : (
-              <div className="text-2xl sm:text-3xl font-black text-foreground">
-                {stats?.totalCases ?? 0}
-              </div>
-            )}
-            <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
-              <span>Initiated dispute records</span>
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Active In-Flight */}
-        <Card className="glass-card border-border/80 relative overflow-hidden group hover:border-amber-500/40">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-500 to-orange-500" />
-          <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4 sm:px-5">
-            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Active In-Flight
-            </CardTitle>
-            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-5 pb-4">
-            {statsLoading ? (
-              <Skeleton className="h-8 w-16 shimmer" />
-            ) : (
-              <div className="text-2xl sm:text-3xl font-black text-amber-500 flex items-center gap-2">
-                <span>{stats?.activeCases ?? 0}</span>
-                {(stats?.activeCases ?? 0) > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                )}
-              </div>
-            )}
-            <p className="text-[11px] text-muted-foreground mt-1">In intake, analysis or review</p>
-          </CardContent>
-        </Card>
-
-        {/* Needs Verification */}
-        <Card className="glass-card border-border/80 relative overflow-hidden group hover:border-rose-500/40">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-rose-500 to-pink-600" />
-          <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4 sm:px-5">
-            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Needs Sign-off
-            </CardTitle>
-            <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-5 pb-4">
-            {statsLoading ? (
-              <Skeleton className="h-8 w-16 shimmer" />
-            ) : (
-              <div className="text-2xl sm:text-3xl font-black text-rose-500">
-                {stats?.verificationNeeded ?? 0}
-              </div>
-            )}
-            <p className="text-[11px] text-muted-foreground mt-1">Timeline facts awaiting confirmation</p>
-          </CardContent>
-        </Card>
-
-        {/* Consultations */}
-        <Card className="glass-card border-border/80 relative overflow-hidden group hover:border-emerald-500/40">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-600" />
-          <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4 sm:px-5">
-            <CardTitle className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Consultations
-            </CardTitle>
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-              <Calendar className="w-4 h-4" />
-            </div>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-5 pb-4">
-            {statsLoading ? (
-              <Skeleton className="h-8 w-16 shimmer" />
-            ) : (
-              <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400">
-                {stats?.pendingConsultations ?? 0}
-              </div>
-            )}
-            <p className="text-[11px] text-muted-foreground mt-1">Sessions booked with advocates</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Case Management Header & Filters */}
-      <div className="space-y-5">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+      {/* Compact Actionable Metrics Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("ALL")}
+          className={cn(
+            "text-left p-4 rounded-xl border bg-card/80 transition-all hover:border-primary/40 flex items-center justify-between",
+            statusFilter === "ALL" ? "border-primary/40 ring-1 ring-primary/15" : "border-border/80"
+          )}
+        >
           <div>
-            <h2 className="text-xl font-bold text-foreground">Registered Legal Matters</h2>
-            <p className="text-xs text-muted-foreground">
-              Select any matter to conduct AI intake interviews, attach evidence, or compile court-ready packets
-            </p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Active Matters</p>
+            {statsLoading ? (
+              <Skeleton className="h-7 w-12 mt-1" />
+            ) : (
+              <p className="text-2xl font-black text-foreground mt-0.5">
+                {stats?.activeCases ?? 0}
+                <span className="text-xs font-normal text-muted-foreground ml-1.5">/ {stats?.totalCases ?? 0} total</span>
+              </p>
+            )}
           </div>
+          <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+            <FolderLock className="w-4 h-4" />
+          </div>
+        </button>
 
-          <div className="flex items-center gap-2.5">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                placeholder="Search matter title or #..."
-                className="pl-9 text-xs h-9 bg-card/60 border-border"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <select
-              aria-label="Filter Cases by Status"
-              className="h-9 px-3 rounded-lg border border-border bg-card/80 text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer shadow-sm"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="ALL">All Statuses ({cases?.length || 0})</option>
-              <option value="NEW_CASE">New Intake</option>
-              <option value="INTERVIEW_IN_PROGRESS">Interview</option>
-              <option value="EVIDENCE_COLLECTION">Evidence Collection</option>
-              <option value="CITIZEN_VERIFICATION">Needs Sign-off</option>
-              <option value="READY_FOR_LAWYER">Packet Ready</option>
-              <option value="ACTION_PLAN_ACTIVE">Action Plan Active</option>
-            </select>
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === "CITIZEN_VERIFICATION" ? "ALL" : "CITIZEN_VERIFICATION")}
+          className={cn(
+            "text-left p-4 rounded-xl border bg-card/80 transition-all hover:border-rose-500/40 flex items-center justify-between",
+            statusFilter === "CITIZEN_VERIFICATION" ? "border-rose-500/60 ring-1 ring-rose-500/20" : "border-border/80"
+          )}
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Awaiting Sign-off</p>
+            {statsLoading ? (
+              <Skeleton className="h-7 w-12 mt-1" />
+            ) : (
+              <p className="text-2xl font-black text-rose-500 mt-0.5">{stats?.verificationNeeded ?? 0}</p>
+            )}
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4" />
+          </div>
+        </button>
+
+        <div className="p-4 rounded-xl border border-border/80 bg-card/80 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Open Action Items</p>
+            {statsLoading ? (
+              <Skeleton className="h-7 w-12 mt-1" />
+            ) : (
+              <p className="text-2xl font-black text-amber-500 mt-0.5">{stats?.pendingActionItems ?? 0}</p>
+            )}
+          </div>
+          <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-4 h-4" />
           </div>
         </div>
 
-        {/* Case List or Dynamic Category Launchpad */}
-        {casesLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[...Array(4)].map((_, i) => (
-              <Card key={i} className="glass-card p-5 space-y-3 shimmer">
-                <div className="flex justify-between items-center">
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-5 w-20" />
-                </div>
-                <Skeleton className="h-6 w-3/4" />
-                <Skeleton className="h-4 w-1/2" />
-              </Card>
-            ))}
+        <Link
+          to="/lawyers"
+          className="p-4 rounded-xl border border-border/80 bg-card/80 hover:border-emerald-500/40 transition-all flex items-center justify-between group"
+        >
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Consultations</p>
+            {statsLoading ? (
+              <Skeleton className="h-7 w-12 mt-1" />
+            ) : (
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {stats?.pendingConsultations ?? 0}
+              </p>
+            )}
           </div>
-        ) : filteredCases.length === 0 ? (
-          <div className="space-y-6">
-            {/* Interactive Dispute Category Launchpad */}
-            <div className="rounded-2xl border border-border/80 bg-card/40 p-6 sm:p-8 backdrop-blur-sm space-y-6">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-border/50">
+          <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <Calendar className="w-4 h-4" />
+          </div>
+        </Link>
+      </div>
+
+      {/* Main Workspace Grid: Matters List (8 cols) + Action Queue & Feed (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Left/Main Column */}
+        <div className="xl:col-span-8 space-y-4">
+          {/* Command Toolbar */}
+          <div className="p-3 rounded-xl border border-border/80 bg-card/60 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search by title, case #, category, or city..."
+                  className="pl-9 text-xs h-9 bg-background/80"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="inline-flex rounded-lg border border-border bg-background/80 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    aria-label="Card view"
+                    className={cn(
+                      "p-1.5 rounded-md transition-colors",
+                      viewMode === "grid" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("table")}
+                    aria-label="Table view"
+                    className={cn(
+                      "p-1.5 rounded-md transition-colors",
+                      viewMode === "table" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Secondary Filters Row */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground mr-1">
+                <SlidersHorizontal className="w-3 h-3" /> Filters:
+              </span>
+
+              <select
+                aria-label="Filter by Status"
+                className="h-8 px-2.5 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="ALL">All Statuses ({cases?.length || 0})</option>
+                <option value="NEW_CASE">New Intake</option>
+                <option value="INTERVIEW_IN_PROGRESS">Interview In Progress</option>
+                <option value="EVIDENCE_COLLECTION">Evidence Phase</option>
+                <option value="CITIZEN_VERIFICATION">Sign-off Needed</option>
+                <option value="READY_FOR_LAWYER">Dossier Ready</option>
+                <option value="ACTION_PLAN_ACTIVE">Advocate Active</option>
+                <option value="ARCHIVED">Archived</option>
+              </select>
+
+              <select
+                aria-label="Filter by Priority"
+                className="h-8 px-2.5 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value)}
+              >
+                <option value="ALL">All Priorities</option>
+                <option value="URGENT">Urgent</option>
+                <option value="HIGH">High</option>
+                <option value="NORMAL">Normal</option>
+                <option value="LOW">Low</option>
+              </select>
+
+              {categories && categories.length > 0 && (
+                <select
+                  aria-label="Filter by Category"
+                  className="h-8 px-2.5 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary max-w-[180px]"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="ALL">All Categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label="Sort Matters"
+                className="h-8 px-2.5 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary ml-auto"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+              >
+                <option value="createdAt">Sort: Newest First</option>
+                <option value="updatedAt">Sort: Recently Updated</option>
+                <option value="priority">Sort: Highest Urgency</option>
+                <option value="incidentDate">Sort: Incident Date</option>
+              </select>
+
+              {hasActiveFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="h-8 px-2 text-xs gap-1 text-muted-foreground">
+                  <X className="w-3 h-3" /> Reset
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Matter List Content */}
+          {casesLoading ? (
+            <div className="space-y-3">
+              {[...Array(3)].map((_, i) => (
+                <Card key={i} className="p-5 space-y-3">
+                  <div className="flex justify-between">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-5 w-20" />
+                  </div>
+                  <Skeleton className="h-6 w-3/4" />
+                  <Skeleton className="h-3 w-full" />
+                </Card>
+              ))}
+            </div>
+          ) : filteredCases.length === 0 ? (
+            <div className="rounded-2xl border border-border/80 bg-card/60 p-6 sm:p-8 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-accent" />
                     <h3 className="text-base font-bold text-foreground">
-                      {search || statusFilter !== "ALL"
-                        ? "No Matching Matters Found"
-                        : "Start Your Digital Case Dossier"}
+                      {hasActiveFilters ? "No Matching Legal Matters" : "Start Your First Legal Dossier"}
                     </h3>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {search || statusFilter !== "ALL"
-                      ? "No records matched your search filter. Clear filters or select a category below."
-                      : "Choose a dispute category to begin your guided AI intake interview, or simulate a live matter."}
+                    {hasActiveFilters
+                      ? "Try adjusting your search or filter criteria, or start a new matter."
+                      : "Select a dispute domain below to launch guided AI intake and build a court-ready evidence dossier."}
                   </p>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2 text-xs font-semibold h-9 border-accent/40 bg-accent/5 hover:bg-accent/10"
-                    onClick={() => seedCaseMutation.mutate()}
-                    isLoading={seedCaseMutation.isPending}
-                  >
-                    <Zap className="w-3.5 h-3.5 text-accent" />
-                    <span>⚡ Load Sample Consumer Matter</span>
+                {hasActiveFilters && (
+                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                    Clear All Filters
                   </Button>
-                </div>
+                )}
               </div>
 
-              {/* 4 Launchpad Tiles */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* Tile 1: Consumer Protection */}
-                <Link
-                  to="/dashboard/cases/new?category=consumer-dispute"
-                  className="p-5 rounded-xl border border-border/70 bg-card hover:border-amber-500/50 hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <ShoppingBag className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground group-hover:text-amber-500 transition-colors">
-                        Consumer Protection
+              {/* Dynamic Categories from API */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {(categories || []).slice(0, 6).map((cat) => (
+                  <Link
+                    key={cat.id}
+                    to={`/dashboard/cases/new?category=${encodeURIComponent(cat.slug)}`}
+                    className="p-4 rounded-xl border border-border/80 bg-background/70 hover:border-primary/50 hover:shadow-md transition-all flex items-start justify-between gap-3 group"
+                  >
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">
+                        {cat.name}
                       </h4>
-                      <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                        Defective electronics, refund refusals, delivery failures, and misleading trade claims.
+                      <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                        {cat.description || "Structured AI intake, evidence vault, and statutory mapping."}
                       </p>
                     </div>
-                  </div>
-                  <div className="pt-4 flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
-                    <span>File Claim</span>
-                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </Link>
-
-                {/* Tile 2: Tenancy & Rental */}
-                <Link
-                  to="/dashboard/cases/new?category=property-tenancy"
-                  className="p-5 rounded-xl border border-border/70 bg-card hover:border-blue-500/50 hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Home className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground group-hover:text-blue-500 transition-colors">
-                        Tenancy & Rent Recovery
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                        Withheld security deposits, illegal eviction notices, maintenance breaches, and lease defaults.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-4 flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                    <span>File Claim</span>
-                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </Link>
-
-                {/* Tile 3: Labour & Unpaid Wages */}
-                <Link
-                  to="/dashboard/cases/new?category=labour-employment"
-                  className="p-5 rounded-xl border border-border/70 bg-card hover:border-emerald-500/50 hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Briefcase className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground group-hover:text-emerald-500 transition-colors">
-                        Employment & Wages
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                        Delayed monthly salaries, wrongful termination without notice, gratuity, and relieving letters.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-4 flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                    <span>File Claim</span>
-                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </Link>
-
-                {/* Tile 4: Civil Debt Recovery */}
-                <Link
-                  to="/dashboard/cases/new?category=civil-recovery"
-                  className="p-5 rounded-xl border border-border/70 bg-card hover:border-purple-500/50 hover:shadow-lg transition-all flex flex-col justify-between group cursor-pointer"
-                >
-                  <div className="space-y-3">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <Coins className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground group-hover:text-purple-500 transition-colors">
-                        Debt & Summary Suits
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
-                        Commercial recovery, Order 37 summary claims, promissory notes dishonour, and unpaid invoices.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-4 flex items-center gap-1.5 text-xs font-semibold text-purple-600 dark:text-purple-400">
-                    <span>File Claim</span>
-                    <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                </Link>
+                    <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0 mt-0.5" />
+                  </Link>
+                ))}
               </div>
             </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredCases.map((c) => (
-              <Card
-                key={c.id}
-                className="glass-card hover:shadow-xl hover:border-primary/40 transition-all flex flex-col justify-between group overflow-hidden"
-              >
-                <CardContent className="p-5 sm:p-6 space-y-4 flex-1">
-                  {/* Top Bar: Case Number & Status */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-primary tracking-wider bg-primary/10 px-2 py-0.5 rounded-md">
-                        {c.caseNumber}
-                      </span>
-                      <Badge variant="outline" className="text-[10px]">
-                        {c.category?.name || "General Dispute"}
-                      </Badge>
-                    </div>
-                    {getStatusBadge(c.status)}
-                  </div>
+          ) : viewMode === "table" ? (
+            <Card className="border-border/80 overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Matter</TableHead>
+                    <TableHead>Stage</TableHead>
+                    <TableHead>Priority</TableHead>
+                    <TableHead className="text-center">Assets</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredCases.map((c) => {
+                    const nextAction = getNextRecommendedAction(c);
+                    return (
+                      <TableRow key={c.id} className="group">
+                        <TableCell>
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
+                                {c.caseNumber}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground">{c.category?.name}</span>
+                            </div>
+                            <Link
+                              to={`/dashboard/cases/${c.id}`}
+                              className="text-sm font-bold text-foreground hover:text-primary transition-colors block line-clamp-1"
+                            >
+                              {c.title}
+                            </Link>
+                          </div>
+                        </TableCell>
+                        <TableCell>{getStatusBadge(c.status)}</TableCell>
+                        <TableCell>{getPriorityBadge(c.priority) || <span className="text-xs text-muted-foreground">Normal</span>}</TableCell>
+                        <TableCell className="text-center">
+                          <div className="inline-flex items-center gap-2.5 text-xs text-muted-foreground">
+                            <span title="Evidence files">{c._count?.evidence ?? 0} docs</span>
+                            <span>•</span>
+                            <span title="Timeline events">{c._count?.timelineEvents ?? 0} events</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Edit matter details"
+                              onClick={() => openEditModal(c)}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </Button>
+                            <Link to={`/dashboard/cases/${c.id}${nextAction.tab ? `?tab=${nextAction.tab}` : ""}`}>
+                              <Button variant="default" size="sm" className="h-8 text-xs">
+                                Open
+                              </Button>
+                            </Link>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </Card>
+          ) : (
+            <div className="space-y-3.5">
+              {filteredCases.map((c) => {
+                const activeStageIdx = getLifecycleStepIndex(c);
+                const nextAction = getNextRecommendedAction(c);
+                return (
+                  <Card
+                    key={c.id}
+                    className="border-border/80 bg-card hover:border-primary/40 hover:shadow-md transition-all overflow-hidden group"
+                  >
+                    <CardContent className="p-5 space-y-4">
+                      {/* Header row */}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1.5 flex-1 min-w-[220px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">
+                              {c.caseNumber}
+                            </span>
+                            <Badge variant="outline" className="text-[10px]">
+                              {c.category?.name || "General Dispute"}
+                            </Badge>
+                            {getPriorityBadge(c.priority)}
+                          </div>
+                          <Link to={`/dashboard/cases/${c.id}`} className="block">
+                            <h3 className="text-base sm:text-lg font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
+                              {c.title}
+                            </h3>
+                          </Link>
+                        </div>
 
-                  {/* Title */}
-                  <h3 className="text-base font-bold text-foreground group-hover:text-primary transition-colors line-clamp-2 leading-snug">
-                    {c.title}
-                  </h3>
+                        <div className="flex items-center gap-1.5">
+                          {getStatusBadge(c.status)}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                            title="Edit matter details"
+                            onClick={() => openEditModal(c)}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Button>
+                          {c.status !== "ARCHIVED" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-amber-600"
+                              title="Archive matter"
+                              onClick={() => archiveCaseMutation.mutate(c.id)}
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            title="Delete matter"
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeletingCase(c);
+                            }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
 
-                  {/* Details row: Location, Incident Date, Counts */}
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
-                    {c.incidentDate && (
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Incident: {formatDate(c.incidentDate)}
-                      </span>
-                    )}
-                    {c.city && (
-                      <span>
-                        {c.city}, {c.state || "India"}
-                      </span>
-                    )}
-                    {c._count && (
-                      <span className="flex items-center gap-1 font-medium text-foreground">
-                        <Shield className="w-3.5 h-3.5 text-accent" /> {c._count.evidence} Evidence Files
-                      </span>
-                    )}
-                  </div>
-                </CardContent>
+                      {/* 5-Stage Lifecycle Stepper */}
+                      <div className="pt-1">
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {LIFECYCLE_STAGES.map((stage, idx) => {
+                            const completed = idx <= activeStageIdx;
+                            const current = idx === activeStageIdx;
+                            return (
+                              <div key={stage.key} className="space-y-1">
+                                <div
+                                  className={cn(
+                                    "h-1.5 rounded-full transition-colors",
+                                    completed
+                                      ? current
+                                        ? "bg-amber-500"
+                                        : "bg-emerald-500"
+                                      : "bg-muted"
+                                  )}
+                                />
+                                <p
+                                  className={cn(
+                                    "text-[10px] font-medium truncate",
+                                    current
+                                      ? "text-foreground font-bold"
+                                      : completed
+                                      ? "text-emerald-600 dark:text-emerald-400"
+                                      : "text-muted-foreground"
+                                  )}
+                                >
+                                  {stage.label}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
 
-                {/* Footer Action */}
-                <div className="p-4 pt-3 border-t border-border/50 bg-background/50 flex items-center justify-between">
-                  <span className="text-[11px] text-muted-foreground">
-                    Created {formatDate(c.createdAt)}
-                  </span>
-                  <Link to={`/dashboard/cases/${c.id}`}>
-                    <Button variant="default" size="sm" className="h-8 text-xs font-semibold gap-1.5 shadow-sm">
-                      Open Matter File <ArrowRight className="w-3.5 h-3.5" />
-                    </Button>
-                  </Link>
+                      {/* Metadata & Counts Row */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/50 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          {c.incidentDate && (
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" /> {formatDate(c.incidentDate)}
+                            </span>
+                          )}
+                          {c.city && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5" /> {c.city}
+                              {c.state ? `, ${c.state}` : ""}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                            <FileText className="w-3.5 h-3.5 text-blue-500" /> {c._count?.evidence ?? 0} Evidence
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Scale className="w-3.5 h-3.5 text-amber-500" /> {c._count?.timelineEvents ?? 0} Events
+                          </span>
+                          {(c._count?.accessGrants ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                              <Users className="w-3.5 h-3.5" /> {c._count?.accessGrants} Advocate Shared
+                            </span>
+                          )}
+                        </div>
+
+                        <Link to={`/dashboard/cases/${c.id}${nextAction.tab ? `?tab=${nextAction.tab}` : ""}`}>
+                          <Button variant="default" size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                            {nextAction.label} <ArrowRight className="w-3.5 h-3.5" />
+                          </Button>
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right Rail: Action Items Queue, Recent Activity & Quick Launch */}
+        <div className="xl:col-span-4 space-y-4">
+          {/* Action Items Queue */}
+          <Card className="border-border/80 bg-card">
+            <CardHeader className="pb-3 pt-4 px-5 flex flex-row items-center justify-between">
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-amber-500" />
+                Action Queue
+              </CardTitle>
+              <Badge variant="secondary" className="text-[10px]">
+                {stats?.pendingActionItems ?? 0} open
+              </Badge>
+            </CardHeader>
+            <CardContent className="px-5 pb-4 space-y-2.5">
+              {statsLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
                 </div>
-              </Card>
-            ))}
-          </div>
-        )}
+              ) : !stats?.urgentActionItems || stats.urgentActionItems.length === 0 ? (
+                <div className="p-4 rounded-xl bg-muted/30 border border-border/50 text-center space-y-1">
+                  <p className="text-xs font-medium text-foreground">All caught up</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Action items assigned by your advocate or legal checklist will appear here.
+                  </p>
+                </div>
+              ) : (
+                stats.urgentActionItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3 rounded-xl border border-border/70 bg-background/60 hover:border-primary/40 transition-colors flex items-start gap-2.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleActionItemMutation.mutate({ caseId: item.case.id, itemId: item.id })}
+                      disabled={toggleActionItemMutation.isPending}
+                      className="mt-0.5 text-muted-foreground hover:text-emerald-500 transition-colors shrink-0"
+                      title="Mark completed"
+                    >
+                      <Circle className="w-4 h-4" />
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-xs font-semibold text-foreground leading-snug">{item.title}</p>
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                        <Link to={`/dashboard/cases/${item.case.id}?tab=collaboration`} className="font-mono text-primary hover:underline">
+                          {item.case.caseNumber}
+                        </Link>
+                        {item.dueDate && <span>Due {formatDate(item.dueDate)}</span>}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Recent Activity Feed */}
+          <Card className="border-border/80 bg-card">
+            <CardHeader className="pb-3 pt-4 px-5">
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <Activity className="w-4 h-4 text-blue-500" />
+                Recent Matter Activity
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-5 pb-4 space-y-3">
+              {statsLoading ? (
+                <Skeleton className="h-24 w-full" />
+              ) : !stats?.recentActivity || stats.recentActivity.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No case activity recorded yet.</p>
+              ) : (
+                stats.recentActivity.map((act) => (
+                  <Link
+                    key={act.id}
+                    to={`/dashboard/cases/${act.case.id}`}
+                    className="block pl-3 border-l-2 border-border hover:border-primary transition-colors space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-bold text-primary">{act.case.caseNumber}</span>
+                      <span className="text-[10px] text-muted-foreground">{formatDateTime(act.createdAt)}</span>
+                    </div>
+                    <p className="text-xs font-medium text-foreground line-clamp-1">{act.note || `Moved to ${act.newStatus}`}</p>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Quick Category Launchpad */}
+          {categories && categories.length > 0 && (
+            <Card className="border-border/80 bg-card">
+              <CardHeader className="pb-2 pt-4 px-5">
+                <CardTitle className="text-sm font-bold">Quick Intake Templates</CardTitle>
+              </CardHeader>
+              <CardContent className="px-5 pb-4 flex flex-wrap gap-1.5">
+                {categories.map((cat) => (
+                  <Link key={cat.id} to={`/dashboard/cases/new?category=${encodeURIComponent(cat.slug)}`}>
+                    <Badge
+                      variant="secondary"
+                      className="text-[11px] hover:bg-primary hover:text-primary-foreground transition-colors cursor-pointer py-1 px-2.5"
+                    >
+                      + {cat.name}
+                    </Badge>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
+
+      {/* Edit Matter Details Modal */}
+      <Dialog open={!!editingCase} onOpenChange={(open) => !open && setEditingCase(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Matter Details</DialogTitle>
+            <DialogDescription className="text-xs">
+              Update core metadata for <span className="font-mono font-semibold">{editingCase?.caseNumber}</span>.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
+            {editError && (
+              <div className="p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
+                {editError}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold">Matter Title *</label>
+              <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Urgency / Priority</label>
+                <select
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs"
+                  value={editPriority}
+                  onChange={(e) => setEditPriority(e.target.value as any)}
+                >
+                  <option value="LOW">Low</option>
+                  <option value="NORMAL">Normal</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">Incident Date</label>
+                <Input
+                  type="date"
+                  max={new Date().toISOString().split("T")[0]}
+                  value={editIncidentDate}
+                  onChange={(e) => setEditIncidentDate(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">City / Forum</label>
+                <Input value={editCity} onChange={(e) => setEditCity(e.target.value)} placeholder="e.g. Mumbai" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold">State / UT</label>
+                <Input value={editState} onChange={(e) => setEditState(e.target.value)} placeholder="e.g. Maharashtra" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold">Matter Overview</label>
+              <Textarea rows={3} value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditingCase(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={updateCaseMutation.isPending}>
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Modal */}
+      <Dialog open={!!deletingCase} onOpenChange={(open) => !open && setDeletingCase(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Delete Legal Matter?</DialogTitle>
+            <DialogDescription className="text-xs">
+              Are you sure you want to permanently delete{" "}
+              <span className="font-semibold text-foreground">{deletingCase?.title}</span> ({deletingCase?.caseNumber})?
+              This removes all uploaded evidence, timelines, and AI runs for this matter.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && (
+            <div className="p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
+              {deleteError}
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setDeletingCase(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              isLoading={deleteCaseMutation.isPending}
+              onClick={() => deletingCase && deleteCaseMutation.mutate(deletingCase.id)}
+            >
+              Delete Permanently
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

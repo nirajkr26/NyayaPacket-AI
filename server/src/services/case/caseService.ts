@@ -37,8 +37,11 @@ export interface ListCasesFilter {
   ownerId?: string;
   lawyerProfileId?: string;
   status?: CaseStatus;
+  priority?: CasePriority;
   categoryId?: string;
   search?: string;
+  sortBy?: "createdAt" | "updatedAt" | "incidentDate" | "priority";
+  sortOrder?: "asc" | "desc";
   page?: number;
   limit?: number;
 }
@@ -149,6 +152,7 @@ export async function listCases(filter: ListCasesFilter) {
     };
   }
   if (filter.status) where.status = filter.status;
+  if (filter.priority) where.priority = filter.priority;
   if (filter.categoryId) where.categoryId = filter.categoryId;
 
   if (filter.search && filter.search.trim().length > 0) {
@@ -160,13 +164,17 @@ export async function listCases(filter: ListCasesFilter) {
     ];
   }
 
+  const allowedSortFields = new Set(["createdAt", "updatedAt", "incidentDate", "priority"]);
+  const sortField = filter.sortBy && allowedSortFields.has(filter.sortBy) ? filter.sortBy : "createdAt";
+  const sortDir = filter.sortOrder === "asc" ? "asc" : "desc";
+
   const [total, items] = await Promise.all([
     prisma.case.count({ where }),
     prisma.case.findMany({
       where,
       skip,
       take: limit,
-      orderBy: { createdAt: "desc" },
+      orderBy: { [sortField]: sortDir },
       include: {
         category: {
           select: { id: true, name: true, slug: true },
@@ -176,6 +184,17 @@ export async function listCases(filter: ListCasesFilter) {
             evidence: true,
             timelineEvents: true,
             parties: true,
+            packets: true,
+            accessGrants: {
+              where: {
+                revokedAt: null,
+              },
+            },
+            actionItems: {
+              where: {
+                status: { in: ["TODO", "IN_PROGRESS"] },
+              },
+            },
           },
         },
       },
@@ -307,8 +326,50 @@ export async function updateCase(user: User, caseId: string, input: UpdateCaseIn
   return getCaseDetails(updated.id);
 }
 
+export async function deleteCase(user: User, caseId: string) {
+  const existing = await prisma.case.findUnique({
+    where: { id: caseId },
+    select: {
+      id: true,
+      ownerId: true,
+      caseNumber: true,
+      status: true,
+      _count: {
+        select: {
+          accessGrants: { where: { revokedAt: null } },
+          packets: true,
+        },
+      },
+    },
+  });
+
+  if (!existing) {
+    throw new NotFoundError("Case not found");
+  }
+
+  if (existing.ownerId !== user.id && user.role !== "ADMIN") {
+    throw new ForbiddenError("Only the case owner may delete this case", "CASE_ACCESS_DENIED");
+  }
+
+  if (existing._count.accessGrants > 0) {
+    throw new ValidationError("Cannot delete a case with active advocate access grants. Revoke access first.");
+  }
+
+  await prisma.case.delete({ where: { id: caseId } });
+
+  await logAuditEvent({
+    actorId: user.id,
+    action: "CASE_DELETED",
+    resourceType: "CASE",
+    resourceId: caseId,
+    metadata: { caseNumber: existing.caseNumber, previousStatus: existing.status },
+  });
+
+  return { id: caseId, deleted: true };
+}
+
 export async function getCitizenDashboardStats(userId: string) {
-  const [totalCases, activeCases, verificationNeeded, consultations, actionItems] =
+  const [totalCases, activeCases, verificationNeeded, consultations, actionItems, urgentActionItems, recentActivity] =
     await Promise.all([
       prisma.case.count({ where: { ownerId: userId } }),
       prisma.case.count({
@@ -335,6 +396,48 @@ export async function getCitizenDashboardStats(userId: string) {
           status: { in: ["TODO", "IN_PROGRESS"] },
         },
       }),
+      prisma.actionItem.findMany({
+        where: {
+          case: { ownerId: userId },
+          status: { in: ["TODO", "IN_PROGRESS"] },
+        },
+        orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
+        take: 6,
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          dueDate: true,
+          case: {
+            select: {
+              id: true,
+              caseNumber: true,
+              title: true,
+            },
+          },
+        },
+      }),
+      prisma.caseStatusHistory.findMany({
+        where: {
+          case: { ownerId: userId },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+        select: {
+          id: true,
+          oldStatus: true,
+          newStatus: true,
+          note: true,
+          createdAt: true,
+          case: {
+            select: {
+              id: true,
+              caseNumber: true,
+              title: true,
+            },
+          },
+        },
+      }),
     ]);
 
   return {
@@ -343,5 +446,7 @@ export async function getCitizenDashboardStats(userId: string) {
     verificationNeeded,
     pendingConsultations: consultations,
     pendingActionItems: actionItems,
+    urgentActionItems,
+    recentActivity,
   };
 }

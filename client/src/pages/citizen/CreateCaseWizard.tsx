@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Scale,
   ShoppingBag,
@@ -17,6 +17,9 @@ import {
   Calendar,
   MapPin,
   Sparkles,
+  AlertCircle,
+  RotateCcw,
+  Pencil,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
@@ -42,41 +45,183 @@ interface PartyInput {
   description: string;
 }
 
+type CasePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
+
+const DRAFT_STORAGE_KEY = "nyayapacket_case_draft_v1";
+
+const INDIAN_STATES_UTS = [
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chhattisgarh",
+  "Delhi (NCT)",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu & Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+  "Chandigarh",
+];
+
+const PRIORITY_OPTIONS: Array<{
+  value: CasePriority;
+  label: string;
+  hint: string;
+  tone: string;
+}> = [
+  {
+    value: "NORMAL",
+    label: "Normal",
+    hint: "Standard dispute timeline",
+    tone: "border-border hover:border-primary/40",
+  },
+  {
+    value: "HIGH",
+    label: "High",
+    hint: "Active financial loss or notice received",
+    tone: "border-amber-500/30 bg-amber-500/5 hover:border-amber-500/60",
+  },
+  {
+    value: "URGENT",
+    label: "Urgent",
+    hint: "Statutory deadline (e.g. Sec 138 15-day notice, eviction, fraud)",
+    tone: "border-red-500/30 bg-red-500/5 hover:border-red-500/60",
+  },
+  {
+    value: "LOW",
+    label: "Low",
+    hint: "Exploratory / preventive documentation",
+    tone: "border-border hover:border-primary/40",
+  },
+];
+
 const CATEGORY_ICONS: Record<string, any> = {
   consumer: ShoppingBag,
   tenancy: Home,
+  tenant: Home,
   employment: Briefcase,
+  wages: Briefcase,
   cyber: ShieldAlert,
   financial: Coins,
+  civil: Coins,
   family: HeartHandshake,
   default: Scale,
 };
 
+const DEFAULT_PARTY: PartyInput = {
+  name: "",
+  relationship: "Opposing Party",
+  organization: "",
+  contactInfo: "",
+  description: "",
+};
+
 export function CreateCaseWizard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const categoryParam = searchParams.get("category");
 
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draftRestored, setDraftRestored] = useState(false);
 
   // Form State
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [title, setTitle] = useState("");
+  const [priority, setPriority] = useState<CasePriority>("NORMAL");
   const [incidentDate, setIncidentDate] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [description, setDescription] = useState("");
-  const [parties, setParties] = useState<PartyInput[]>([
-    {
-      name: "",
-      relationship: "Opposing Party",
-      organization: "",
-      contactInfo: "",
-      description: "",
-    },
-  ]);
+  const [parties, setParties] = useState<PartyInput[]>([{ ...DEFAULT_PARTY }]);
+
+  const todayISO = new Date().toISOString().split("T")[0];
+
+  // Restore draft on mount (unless URL forces a fresh category and no title was typed)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw);
+        if (draft && (draft.title || draft.description || draft.selectedCategoryId)) {
+          if (draft.selectedCategoryId) setSelectedCategoryId(draft.selectedCategoryId);
+          if (draft.title) setTitle(draft.title);
+          if (draft.priority) setPriority(draft.priority);
+          if (draft.incidentDate) setIncidentDate(draft.incidentDate);
+          if (draft.city) setCity(draft.city);
+          if (draft.state) setState(draft.state);
+          if (draft.description) setDescription(draft.description);
+          if (Array.isArray(draft.parties) && draft.parties.length > 0) setParties(draft.parties);
+          setDraftRestored(true);
+        }
+      }
+    } catch {
+      // Ignore malformed draft
+    }
+  }, []);
+
+  // Auto-save draft
+  useEffect(() => {
+    const hasContent =
+      selectedCategoryId || title.trim() || description.trim() || parties.some((p) => p.name.trim());
+    if (!hasContent) return;
+    try {
+      localStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({
+          selectedCategoryId,
+          title,
+          priority,
+          incidentDate,
+          city,
+          state,
+          description,
+          parties,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [selectedCategoryId, title, priority, incidentDate, city, state, description, parties]);
+
+  const clearDraft = () => {
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+    setSelectedCategoryId("");
+    setTitle("");
+    setPriority("NORMAL");
+    setIncidentDate("");
+    setCity("");
+    setState("");
+    setDescription("");
+    setParties([{ ...DEFAULT_PARTY }]);
+    setCurrentStep(1);
+    setDraftRestored(false);
+    setError(null);
+  };
 
   // Fetch active categories
   const { data: categories, isLoading: categoriesLoading } = useQuery<Category[]>({
@@ -89,11 +234,13 @@ export function CreateCaseWizard() {
 
   useEffect(() => {
     if (categoryParam && categories && categories.length > 0) {
+      const normalized = categoryParam.toLowerCase();
       const match = categories.find(
         (c) =>
-          c.slug.toLowerCase().includes(categoryParam.toLowerCase()) ||
-          categoryParam.toLowerCase().includes(c.slug.toLowerCase()) ||
-          c.name.toLowerCase().includes(categoryParam.toLowerCase())
+          c.slug.toLowerCase() === normalized ||
+          c.slug.toLowerCase().includes(normalized) ||
+          normalized.includes(c.slug.toLowerCase()) ||
+          c.name.toLowerCase().includes(normalized)
       );
       if (match && !selectedCategoryId) {
         setSelectedCategoryId(match.id);
@@ -104,7 +251,7 @@ export function CreateCaseWizard() {
 
   const getCategoryIcon = (slug: string) => {
     for (const [key, icon] of Object.entries(CATEGORY_ICONS)) {
-      if (slug.includes(key)) return icon;
+      if (slug.toLowerCase().includes(key)) return icon;
     }
     return CATEGORY_ICONS.default;
   };
@@ -114,7 +261,7 @@ export function CreateCaseWizard() {
       ...parties,
       {
         name: "",
-        relationship: "Other Involved Party",
+        relationship: "Witness / Third Party",
         organization: "",
         contactInfo: "",
         description: "",
@@ -133,26 +280,33 @@ export function CreateCaseWizard() {
     setParties(updated);
   };
 
-  const handleNext = () => {
+  const validateStep = (step: number): boolean => {
     setError(null);
-    if (currentStep === 1) {
+    if (step === 1) {
       if (!selectedCategoryId) {
         setError("Please choose a dispute category to proceed.");
-        return;
+        return false;
       }
-      setCurrentStep(2);
-    } else if (currentStep === 2) {
-      if (!title.trim() || title.length < 5) {
+    } else if (step === 2) {
+      if (!title.trim() || title.trim().length < 5) {
         setError("Please enter a descriptive matter title (at least 5 characters).");
-        return;
+        return false;
       }
-      setCurrentStep(3);
-    } else if (currentStep === 3) {
-      setCurrentStep(4);
+      if (incidentDate && incidentDate > todayISO) {
+        setError("Incident date cannot be in the future.");
+        return false;
+      }
     }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!validateStep(currentStep)) return;
+    setCurrentStep((prev) => Math.min(4, prev + 1));
   };
 
   const handleSubmit = async () => {
+    if (!validateStep(1) || !validateStep(2)) return;
     setIsSubmitting(true);
     setError(null);
 
@@ -162,12 +316,17 @@ export function CreateCaseWizard() {
       const res = await api.post("/cases", {
         categoryId: selectedCategoryId,
         title: title.trim(),
+        priority,
         description: description.trim() || undefined,
         incidentDate: incidentDate || undefined,
         city: city.trim() || undefined,
         state: state.trim() || undefined,
         parties: validParties.length > 0 ? validParties : undefined,
       });
+
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      queryClient.invalidateQueries({ queryKey: ["citizen-cases"] });
+      queryClient.invalidateQueries({ queryKey: ["citizen-stats"] });
 
       const newCaseId = res.data?.id;
       if (newCaseId) {
@@ -185,62 +344,88 @@ export function CreateCaseWizard() {
   const selectedCategory = categories?.find((c) => c.id === selectedCategoryId);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      {/* Stepper Progress */}
-      <div className="p-4 rounded-xl glass-card border-border flex items-center justify-between">
-        <div className="flex items-center gap-2 sm:gap-4 text-xs font-semibold">
+    <div className="max-w-3xl mx-auto space-y-5">
+      {/* Draft Restored Banner */}
+      {draftRestored && (
+        <div className="px-4 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center justify-between gap-3 text-xs">
+          <span className="text-foreground font-medium">
+            Draft restored automatically from your last session.
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={clearDraft}
+            className="h-7 px-2.5 text-xs gap-1 text-amber-700 dark:text-amber-300"
+          >
+            <RotateCcw className="w-3 h-3" /> Discard Draft
+          </Button>
+        </div>
+      )}
+
+      {/* Clickable Stepper Progress */}
+      <div className="p-4 rounded-xl border border-border bg-card flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2 sm:gap-5 text-xs font-semibold flex-wrap">
           {[
             { step: 1, label: "Category" },
             { step: 2, label: "Dispute Details" },
             { step: 3, label: "Involved Parties" },
-            { step: 4, label: "Review & Start" },
-          ].map((s) => (
-            <div
-              key={s.step}
-              className={cn(
-                "flex items-center gap-1.5",
-                currentStep === s.step
-                  ? "text-primary"
-                  : currentStep > s.step
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-muted-foreground"
-              )}
-            >
-              <div
+            { step: 4, label: "Review & Launch" },
+          ].map((s) => {
+            const canJump = s.step < currentStep || (s.step === 2 && !!selectedCategoryId);
+            return (
+              <button
+                key={s.step}
+                type="button"
+                disabled={!canJump && s.step !== currentStep}
+                onClick={() => canJump && setCurrentStep(s.step)}
                 className={cn(
-                  "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold",
+                  "flex items-center gap-2 transition-opacity",
+                  canJump ? "cursor-pointer hover:opacity-80" : "cursor-default",
                   currentStep === s.step
-                    ? "bg-primary text-primary-foreground"
+                    ? "text-primary"
                     : currentStep > s.step
-                    ? "bg-emerald-600 text-white"
-                    : "bg-muted text-muted-foreground"
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-muted-foreground"
                 )}
               >
-                {currentStep > s.step ? "✓" : s.step}
-              </div>
-              <span className="hidden sm:inline">{s.label}</span>
-            </div>
-          ))}
+                <div
+                  className={cn(
+                    "w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold",
+                    currentStep === s.step
+                      ? "bg-primary text-primary-foreground"
+                      : currentStep > s.step
+                      ? "bg-emerald-600 text-white"
+                      : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  {currentStep > s.step ? "✓" : s.step}
+                </div>
+                <span className="hidden sm:inline">{s.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <Badge variant="secondary" className="text-xs">
-          Step {currentStep} of 4
+        <Badge variant="secondary" className="text-xs shrink-0">
+          Step {currentStep} / 4
         </Badge>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
-          {error}
+        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
       {/* STEP 1: CATEGORY SELECTION */}
       {currentStep === 1 && (
-        <Card className="glass-card border-border">
+        <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle className="text-xl font-bold text-foreground">Select Dispute Category</CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Choose the primary domain of your legal issue to customize the AI interview questions:
+              Choose the legal domain that best matches your grievance. This configures statutory mapping and AI intake questions.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -256,7 +441,8 @@ export function CreateCaseWizard() {
                   const Icon = getCategoryIcon(cat.slug);
                   const isSelected = selectedCategoryId === cat.id;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={cat.id}
                       onClick={() => setSelectedCategoryId(cat.id)}
                       className={cn(
@@ -274,22 +460,22 @@ export function CreateCaseWizard() {
                       >
                         <Icon className="w-5 h-5" />
                       </div>
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center justify-between gap-2">
                           <h4 className="text-sm font-bold text-foreground">{cat.name}</h4>
-                          {isSelected && <CheckCircle2 className="w-4 h-4 text-primary" />}
+                          {isSelected && <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />}
                         </div>
                         <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
-                          {cat.description || "General legal dispute categorization."}
+                          {cat.description || "Structured legal intake and dossier generation."}
                         </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             )}
 
-            <div className="flex justify-end pt-4">
+            <div className="flex justify-end pt-4 border-t border-border">
               <Button onClick={handleNext} disabled={!selectedCategoryId} className="gap-2">
                 Continue to Dispute Details <ArrowRight className="w-4 h-4" />
               </Button>
@@ -300,28 +486,61 @@ export function CreateCaseWizard() {
 
       {/* STEP 2: DISPUTE DETAILS */}
       {currentStep === 2 && (
-        <Card className="glass-card border-border">
+        <Card className="border-border bg-card">
           <CardHeader>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
               <Badge variant="accent">{selectedCategory?.name}</Badge>
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className="text-xs text-primary hover:underline font-medium"
+              >
+                Change Category
+              </button>
             </div>
-            <CardTitle className="text-xl font-bold text-foreground">Dispute Overview</CardTitle>
+            <CardTitle className="text-xl font-bold text-foreground">Dispute Overview & Jurisdiction</CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Provide basic facts. You will provide in-depth chronology and evidence in the next steps.
+              Provide core facts and urgency. You will build the full chronological narrative and upload evidence next.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-5">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Matter Title *</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground">Matter Title *</label>
+                <span className="text-[10px] text-muted-foreground">{title.length}/200</span>
+              </div>
               <Input
                 placeholder="e.g. Unfair Security Deposit Deduction by Landlord at Indiranagar"
                 value={title}
+                maxLength={200}
                 onChange={(e) => setTitle(e.target.value)}
                 required
               />
               <p className="text-[11px] text-muted-foreground">
-                A concise summary of the grievance or notice (minimum 5 characters).
+                Be specific (include item, service, or nature of dispute — minimum 5 characters).
               </p>
+            </div>
+
+            {/* Urgency / Priority */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-foreground">Urgency / Priority Level</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {PRIORITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setPriority(opt.value)}
+                    className={cn(
+                      "p-3 rounded-xl border text-left transition-all",
+                      opt.tone,
+                      priority === opt.value ? "ring-2 ring-primary border-primary" : "opacity-80 hover:opacity-100"
+                    )}
+                  >
+                    <p className="text-xs font-bold text-foreground">{opt.label}</p>
+                    <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">{opt.hint}</p>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -331,6 +550,7 @@ export function CreateCaseWizard() {
                 </label>
                 <Input
                   type="date"
+                  max={todayISO}
                   value={incidentDate}
                   onChange={(e) => setIncidentDate(e.target.value)}
                 />
@@ -348,20 +568,32 @@ export function CreateCaseWizard() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">State</label>
-                <Input
-                  placeholder="e.g. Karnataka"
+                <label className="text-xs font-semibold text-foreground">State / UT</label>
+                <select
+                  aria-label="State or Union Territory"
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
                   value={state}
                   onChange={(e) => setState(e.target.value)}
-                />
+                >
+                  <option value="">Select State / UT</option>
+                  {INDIAN_STATES_UTS.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Initial Overview (Optional)</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground">Initial Statement (Optional)</label>
+                <span className="text-[10px] text-muted-foreground">{description.length}/5000</span>
+              </div>
               <Textarea
-                placeholder="Briefly state what occurred, what loss was suffered, and what resolution or relief you seek..."
+                placeholder="Briefly state what occurred, approximate financial loss (₹), notices sent, and the relief you seek..."
                 rows={4}
+                maxLength={5000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -371,7 +603,7 @@ export function CreateCaseWizard() {
               <Button variant="outline" onClick={() => setCurrentStep(1)} className="gap-2">
                 <ArrowLeft className="w-4 h-4" /> Back
               </Button>
-              <Button onClick={handleNext} disabled={!title.trim() || title.length < 5} className="gap-2">
+              <Button onClick={handleNext} disabled={!title.trim() || title.trim().length < 5} className="gap-2">
                 Continue to Involved Parties <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
@@ -381,11 +613,11 @@ export function CreateCaseWizard() {
 
       {/* STEP 3: INVOLVED PARTIES */}
       {currentStep === 3 && (
-        <Card className="glass-card border-border">
+        <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle className="text-xl font-bold text-foreground">Involved Parties</CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Add details of the opposing person, company, landlord, or employer involved in this matter:
+              Add the opposing person, company, landlord, employer, or key witnesses. You can add or edit parties later inside the case workspace.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -415,9 +647,9 @@ export function CreateCaseWizard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-foreground">Party Name / Organization *</label>
+                    <label className="text-[11px] font-semibold text-foreground">Party Name / Entity</label>
                     <Input
-                      placeholder="e.g. ABC Developers Pvt. Ltd. or John Doe"
+                      placeholder="e.g. ABC Developers Pvt. Ltd. or Rajesh Sharma"
                       value={party.name}
                       onChange={(e) => handlePartyChange(index, "name", e.target.value)}
                     />
@@ -433,6 +665,7 @@ export function CreateCaseWizard() {
                     >
                       <option value="Opposing Party">Opposing Party</option>
                       <option value="Landlord">Landlord</option>
+                      <option value="Tenant">Tenant</option>
                       <option value="Employer">Employer</option>
                       <option value="Vendor / Merchant">Vendor / Merchant</option>
                       <option value="Bank / Financial Institution">Bank / Financial Institution</option>
@@ -443,7 +676,7 @@ export function CreateCaseWizard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-foreground">Organization (if applicable)</label>
+                    <label className="text-[11px] font-semibold text-foreground">Organization / Branch</label>
                     <Input
                       placeholder="Company or Entity Name"
                       value={party.organization}
@@ -454,11 +687,20 @@ export function CreateCaseWizard() {
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold text-foreground">Contact Info (Phone / Email)</label>
                     <Input
-                      placeholder="Phone or official email"
+                      placeholder="Phone number or official email"
                       value={party.contactInfo}
                       onChange={(e) => handlePartyChange(index, "contactInfo", e.target.value)}
                     />
                   </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-foreground">Context / Involvement Note</label>
+                  <Input
+                    placeholder="e.g. Service manager who rejected warranty claim on 18 Oct"
+                    value={party.description}
+                    onChange={(e) => handlePartyChange(index, "description", e.target.value)}
+                  />
                 </div>
               </div>
             ))}
@@ -486,7 +728,7 @@ export function CreateCaseWizard() {
 
       {/* STEP 4: REVIEW & LAUNCH */}
       {currentStep === 4 && (
-        <Card className="glass-card border-border">
+        <Card className="border-border bg-card">
           <CardHeader>
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-accent" />
@@ -494,61 +736,70 @@ export function CreateCaseWizard() {
             </div>
             <CardTitle className="text-xl font-bold text-foreground">Review & Start AI Intake</CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
-              Confirm your case details. Once created, our AI legal assistant will guide you through evidence
-              synthesis and chronological timeline generation.
+              Confirm your matter summary. Once created, you can immediately begin your guided AI legal interview and upload supporting evidence.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            {/* Summary card */}
-            <div className="p-4 rounded-xl bg-muted/40 border border-border/80 space-y-3">
-              <div className="flex items-start justify-between gap-2">
+            {/* Structured Summary Card */}
+            <div className="p-4 rounded-xl bg-muted/40 border border-border/80 space-y-4">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-border/60">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Matter Category
                   </span>
                   <p className="text-sm font-bold text-foreground">{selectedCategory?.name}</p>
                 </div>
-                <Badge variant="secondary">{city ? `${city}, ${state || "India"}` : "National"}</Badge>
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(1)} className="h-7 text-xs gap-1">
+                  <Pencil className="w-3 h-3" /> Edit
+                </Button>
               </div>
 
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Matter Title
-                </span>
+              <div className="space-y-2 pb-3 border-b border-border/60">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Dispute Details & Urgency
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setCurrentStep(2)} className="h-7 text-xs gap-1">
+                    <Pencil className="w-3 h-3" /> Edit
+                  </Button>
+                </div>
                 <p className="text-sm font-semibold text-foreground">{title}</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge variant={priority === "URGENT" ? "destructive" : priority === "HIGH" ? "warning" : "secondary"}>
+                    Priority: {priority}
+                  </Badge>
+                  <Badge variant="outline">
+                    {city ? `${city}${state ? `, ${state}` : ""}` : state || "Jurisdiction unspecified"}
+                  </Badge>
+                  {incidentDate && <Badge variant="outline">Incident: {incidentDate}</Badge>}
+                </div>
+                {description && (
+                  <p className="text-xs text-muted-foreground leading-relaxed pt-1">{description}</p>
+                )}
               </div>
 
-              {incidentDate && (
-                <div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Approx. Incident Date
+                    Involved Parties ({parties.filter((p) => p.name.trim()).length})
                   </span>
-                  <p className="text-xs text-foreground">{incidentDate}</p>
+                  <Button variant="ghost" size="sm" onClick={() => setCurrentStep(3)} className="h-7 text-xs gap-1">
+                    <Pencil className="w-3 h-3" /> Edit
+                  </Button>
                 </div>
-              )}
-
-              {description && (
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Initial Statement
-                  </span>
-                  <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
-                </div>
-              )}
-
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Involved Parties ({parties.filter((p) => p.name).length})
-                </span>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  {parties
-                    .filter((p) => p.name)
-                    .map((p, idx) => (
-                      <Badge key={idx} variant="outline" className="text-xs">
-                        {p.name} ({p.relationship})
-                      </Badge>
-                    ))}
-                </div>
+                {parties.filter((p) => p.name.trim()).length === 0 ? (
+                  <p className="text-xs text-muted-foreground italic">No opposing parties added yet.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {parties
+                      .filter((p) => p.name.trim())
+                      .map((p, idx) => (
+                        <Badge key={idx} variant="outline" className="text-xs py-1 px-2.5">
+                          {p.name} ({p.relationship})
+                        </Badge>
+                      ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -556,8 +807,7 @@ export function CreateCaseWizard() {
             <div className="p-3.5 rounded-lg bg-primary/5 border border-primary/20 text-xs text-muted-foreground flex items-start gap-2.5">
               <Scale className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <span>
-                By initiating this case, an isolated cryptographic ledger and private S3 bucket will be allocated. No
-                third parties or advocates can inspect your evidence until you explicitly grant access.
+                By initiating this case, an isolated cryptographic ledger and private S3 vault will be allocated. No third parties or advocates can inspect your evidence until you explicitly grant access.
               </span>
             </div>
 

@@ -87,12 +87,15 @@ casesRouter.post("/", allowRoles(UserRole.CITIZEN), async (req: Request, res: Re
 casesRouter.get("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = req.user!;
-    const { status, categoryId, search, page, limit } = req.query;
+    const { status, priority, categoryId, search, sortBy, sortOrder, page, limit } = req.query;
 
     const filter: caseService.ListCasesFilter = {
-      status: typeof status === "string" ? (status as CaseStatus) : undefined,
-      categoryId: typeof categoryId === "string" ? categoryId : undefined,
+      status: typeof status === "string" && status.length > 0 ? (status as CaseStatus) : undefined,
+      priority: typeof priority === "string" && priority.length > 0 ? (priority as CasePriority) : undefined,
+      categoryId: typeof categoryId === "string" && categoryId.length > 0 ? categoryId : undefined,
       search: typeof search === "string" ? search : undefined,
+      sortBy: typeof sortBy === "string" ? (sortBy as any) : undefined,
+      sortOrder: typeof sortOrder === "string" ? (sortOrder as any) : undefined,
       page: typeof page === "string" ? parseInt(page, 10) : 1,
       limit: typeof limit === "string" ? parseInt(limit, 10) : 20,
     };
@@ -164,6 +167,20 @@ casesRouter.patch("/:id", async (req: Request, res: Response, next: NextFunction
 
     const updated = await caseService.updateCase(req.user!, caseId, parseResult.data);
     return sendSuccess(res, updated, "Case updated successfully");
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/v1/cases/:id
+ * Delete a case (Citizen owner or Admin, blocked if active lawyer grants exist)
+ */
+casesRouter.delete("/:id", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const caseId = req.params.id as string;
+    const result = await caseService.deleteCase(req.user!, caseId);
+    return sendSuccess(res, result, "Case deleted successfully");
   } catch (err) {
     next(err);
   }
