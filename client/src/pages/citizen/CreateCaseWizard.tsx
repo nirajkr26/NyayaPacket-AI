@@ -29,6 +29,7 @@ import { Textarea } from "../../components/ui/Textarea";
 import { Badge } from "../../components/ui/Badge";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { cn } from "../../lib/utils";
+import { INDIAN_STATES_UTS, INDIAN_STATE_CITIES } from "../../lib/indianLocations";
 
 interface Category {
   id: string;
@@ -48,42 +49,6 @@ interface PartyInput {
 type CasePriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
 
 const DRAFT_STORAGE_KEY = "nyayapacket_case_draft_v1";
-
-const INDIAN_STATES_UTS = [
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chhattisgarh",
-  "Delhi (NCT)",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jammu & Kashmir",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Ladakh",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Puducherry",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal",
-  "Chandigarh",
-];
 
 const PRIORITY_OPTIONS: Array<{
   value: CasePriority;
@@ -557,23 +522,17 @@ export function CreateCaseWizard() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-muted-foreground" /> City / Forum
-                </label>
-                <Input
-                  placeholder="e.g. Bengaluru"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-foreground">State / UT</label>
                 <select
                   aria-label="State or Union Territory"
-                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring"
                   value={state}
-                  onChange={(e) => setState(e.target.value)}
+                  onChange={(e) => {
+                    const nextState = e.target.value;
+                    setState(nextState);
+                    const validCities = INDIAN_STATE_CITIES[nextState] || [];
+                    setCity(validCities[0] || "");
+                  }}
                 >
                   <option value="">Select State / UT</option>
                   {INDIAN_STATES_UTS.map((st) => (
@@ -581,6 +540,32 @@ export function CreateCaseWizard() {
                       {st}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-muted-foreground" /> City / Forum
+                </label>
+                <select
+                  aria-label="City or Legal Forum"
+                  disabled={!state}
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                >
+                  {!state ? (
+                    <option value="">Select State first</option>
+                  ) : (
+                    <>
+                      <option value="">Select City</option>
+                      {(INDIAN_STATE_CITIES[state] || []).map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </div>
             </div>

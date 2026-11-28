@@ -38,6 +38,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/Dialog";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../components/ui/Table";
 import { formatDate, formatDateTime, cn } from "../../lib/utils";
+import { INDIAN_STATES_UTS, INDIAN_STATE_CITIES } from "../../lib/indianLocations";
 
 export interface CaseListItem {
   id: string;
@@ -1121,12 +1122,51 @@ export function CitizenDashboard() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold">City / Forum</label>
-                <Input value={editCity} onChange={(e) => setEditCity(e.target.value)} placeholder="e.g. Mumbai" />
+                <label className="text-xs font-semibold">State / UT</label>
+                <select
+                  aria-label="Edit State or UT"
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs"
+                  value={editState}
+                  onChange={(e) => {
+                    const nextState = e.target.value;
+                    setEditState(nextState);
+                    const cities = INDIAN_STATE_CITIES[nextState] || [];
+                    setEditCity(cities[0] || "");
+                  }}
+                >
+                  <option value="">Select State / UT</option>
+                  {INDIAN_STATES_UTS.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold">State / UT</label>
-                <Input value={editState} onChange={(e) => setEditState(e.target.value)} placeholder="e.g. Maharashtra" />
+                <label className="text-xs font-semibold">City / Forum</label>
+                <select
+                  aria-label="Edit City"
+                  disabled={!editState}
+                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs disabled:opacity-50"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                >
+                  {!editState ? (
+                    <option value="">Select State first</option>
+                  ) : (
+                    <>
+                      <option value="">Select City</option>
+                      {(INDIAN_STATE_CITIES[editState] || []).map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                      {editCity && !(INDIAN_STATE_CITIES[editState] || []).includes(editCity) && (
+                        <option value={editCity}>{editCity}</option>
+                      )}
+                    </>
+                  )}
+                </select>
               </div>
             </div>
 
