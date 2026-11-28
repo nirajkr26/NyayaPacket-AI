@@ -2,14 +2,18 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   LawyerVerificationStatus,
+  NotificationType,
   VerificationDocumentStatus,
 } from "@prisma/client";
+import path from "path";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireAdmin } from "../middleware/rbac.js";
 import { sendError, sendSuccess } from "../utils/response.js";
 import { prisma } from "../lib/prisma.js";
+import { redis } from "../lib/redis.js";
 import { logAuditEvent } from "../services/audit/auditLogger.js";
-import { generatePresignedDownloadUrl } from "../services/storage/s3Client.js";
+import { createNotification } from "../services/notification/notificationService.js";
+import { generatePresignedDownloadUrl, getObjectBuffer } from "../services/storage/s3Client.js";
 
 export const adminLawyersRouter = Router();
 
@@ -82,6 +86,52 @@ adminLawyersRouter.get("/:id/documents/:docId/download", async (req, res) => {
 
     const downloadUrl = await generatePresignedDownloadUrl(doc.storageKey, 600);
     return sendSuccess(res, { downloadUrl, expiresInSeconds: 600 }, "Document URL generated");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * GET /api/v1/admin/lawyers/:id/documents/:docId/file
+ * Stream verification document directly for reliable in-browser modal inspection
+ */
+adminLawyersRouter.get("/:id/documents/:docId/file", async (req, res) => {
+  try {
+    const lawyerProfileId = req.params["id"] as string;
+    const docId = req.params["docId"] as string;
+
+    const doc = await prisma.lawyerVerificationDocument.findFirst({
+      where: { id: docId, lawyerProfileId },
+    });
+
+    if (!doc) {
+      return sendError(res, "DOCUMENT_NOT_FOUND", "Verification document not found", 404);
+    }
+
+    const fileData = await getObjectBuffer(doc.storageKey);
+    if (!fileData) {
+      return sendError(
+        res,
+        "FILE_NOT_FOUND",
+        "Document binary not found in storage. The advocate may need to re-upload this certificate.",
+        404
+      );
+    }
+
+    const ext = path.extname(doc.originalName).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      ".pdf": "application/pdf",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".webp": "image/webp",
+    };
+    const contentType = mimeMap[ext] || fileData.contentType || "application/octet-stream";
+
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Content-Disposition", `inline; filename="${doc.originalName.replace(/"/g, "")}"`);
+    res.setHeader("Content-Length", fileData.buffer.length.toString());
+    return res.send(fileData.buffer);
   } catch (err: any) {
     return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
   }
@@ -187,6 +237,28 @@ adminLawyersRouter.patch("/:id/verification", async (req, res) => {
         notes,
       },
     });
+
+    // Notify Advocate of verification decision (including rejection reason if rejected)
+    await createNotification({
+      userId: existing.userId,
+      type: NotificationType.LAWYER_VERIFICATION,
+      title: isApproved
+        ? "Bar Council Accreditation Approved"
+        : status === LawyerVerificationStatus.SUSPENDED
+        ? "Advocate Listing Suspended"
+        : "Bar Council Accreditation Rejected",
+      message: isApproved
+        ? `Your Bar Council profile (${existing.barCouncilNumber}) has been verified and is now live in the public directory.`
+        : `Your Bar Council verification was ${status.toLowerCase()}.${notes ? ` Reason: ${notes}` : " Please review your documents and re-submit."}`,
+      link: isApproved ? "/lawyer/dashboard" : "/lawyer/onboarding",
+    });
+
+    // Invalidate Admin Dashboard metrics cache so KPIs stay real-time
+    try {
+      await redis.del("cache:admin:dashboard:metrics");
+    } catch {
+      // Non-blocking
+    }
 
     return sendSuccess(res, updated, `Lawyer verification status updated to ${status}`);
   } catch (err: any) {

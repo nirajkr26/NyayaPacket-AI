@@ -5,12 +5,14 @@ import {
   XCircle,
   Clock,
   FileText,
-  ExternalLink,
+  Eye,
+  Download,
   Search,
   Ban,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
-import { api } from "../../lib/apiClient";
+import { api, axiosInstance } from "../../lib/apiClient";
 import { Card, CardContent } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
@@ -57,6 +59,16 @@ export function AdminLawyerVerificationPage() {
   const [search, setSearch] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // In-page Document Preview Modal State
+  const [inspectingDoc, setInspectingDoc] = useState<{
+    lawyerName: string;
+    originalName: string;
+    documentType: string;
+    blobUrl: string;
+    mimeType: string;
+  } | null>(null);
+  const [loadingDoc, setLoadingDoc] = useState(false);
+
   const { data: lawyers, isLoading, refetch } = useQuery<LawyerRecord[]>({
     queryKey: ["admin-lawyers", statusFilter],
     queryFn: async () => {
@@ -94,18 +106,40 @@ export function AdminLawyerVerificationPage() {
     },
   });
 
-  const handleOpenDocument = async (lawyerId: string, docId: string) => {
+  const handleOpenDocument = async (
+    lawyer: LawyerRecord,
+    doc: { id: string; originalName: string; documentType: string }
+  ) => {
     setActionError(null);
+    setLoadingDoc(true);
     try {
-      const res = await api.get<{ downloadUrl: string }>(
-        `/admin/lawyers/${lawyerId}/documents/${docId}/download`
-      );
-      if (res.data?.downloadUrl) {
-        window.open(res.data.downloadUrl, "_blank");
-      }
+      const response = await axiosInstance.get(`/admin/lawyers/${lawyer.id}/documents/${doc.id}/file`, {
+        responseType: "blob",
+      });
+      const mimeType = String(response.headers["content-type"] || "application/pdf");
+      const blob = new Blob([response.data], { type: mimeType });
+      const blobUrl = URL.createObjectURL(blob);
+      setInspectingDoc({
+        lawyerName: lawyer.user.fullName,
+        originalName: doc.originalName,
+        documentType: doc.documentType,
+        blobUrl,
+        mimeType,
+      });
     } catch (err: any) {
-      setActionError(err?.message || "Unable to generate certificate preview URL");
+      setActionError(
+        err?.message || "Unable to load document binary. The advocate may need to re-upload this certificate."
+      );
+    } finally {
+      setLoadingDoc(false);
     }
+  };
+
+  const closeDocModal = () => {
+    if (inspectingDoc?.blobUrl) {
+      URL.revokeObjectURL(inspectingDoc.blobUrl);
+    }
+    setInspectingDoc(null);
   };
 
   const filteredLawyers = (lawyers || []).filter(
@@ -276,12 +310,17 @@ export function AdminLawyerVerificationPage() {
                         <button
                           key={doc.id}
                           type="button"
-                          onClick={() => handleOpenDocument(lawyer.id, doc.id)}
+                          disabled={loadingDoc}
+                          onClick={() => handleOpenDocument(lawyer, doc)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:border-primary text-xs font-medium transition-colors"
                         >
                           <FileText className="w-3.5 h-3.5 text-primary" />
                           <span>{doc.originalName}</span>
-                          <ExternalLink className="w-3 h-3 text-muted-foreground" />
+                          {loadingDoc ? (
+                            <RefreshCw className="w-3 h-3 animate-spin text-muted-foreground" />
+                          ) : (
+                            <Eye className="w-3 h-3 text-muted-foreground" />
+                          )}
                         </button>
                       ))}
                     </div>
@@ -325,16 +364,23 @@ export function AdminLawyerVerificationPage() {
           <DialogHeader>
             <DialogTitle>Reject Bar Council Accreditation</DialogTitle>
             <DialogDescription>
-              State the specific regulatory reason for rejecting {rejectingLawyer?.user?.fullName}'s accreditation.
+              Provide a clear reason for rejecting {rejectingLawyer?.user?.fullName}'s application. This reason will be sent directly to the advocate via notification so they can correct and resubmit.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 pt-2">
-            <Textarea
-              rows={3}
-              placeholder="e.g. Bar Council Certificate of Practice is illegible or expired..."
-              value={rejectionNotes}
-              onChange={(e) => setRejectionNotes(e.target.value)}
-            />
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-foreground">
+                Rejection Reason (Sent to Advocate) *
+              </label>
+              <Textarea
+                rows={3}
+                placeholder="e.g. Bar Council Certificate of Practice is illegible or enrollment number does not match State Bar records..."
+                value={rejectionNotes}
+                onChange={(e) => setRejectionNotes(e.target.value)}
+                required
+              />
+              <p className="text-[11px] text-muted-foreground">Minimum 5 characters required.</p>
+            </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setRejectingLawyer(null)}>
                 Cancel
@@ -342,20 +388,66 @@ export function AdminLawyerVerificationPage() {
               <Button
                 variant="destructive"
                 size="sm"
+                disabled={rejectionNotes.trim().length < 5}
                 isLoading={decisionMutation.isPending}
                 onClick={() =>
                   rejectingLawyer &&
                   decisionMutation.mutate({
                     lawyerId: rejectingLawyer.id,
                     status: "REJECTED",
-                    notes: rejectionNotes.trim() || undefined,
+                    notes: rejectionNotes.trim(),
                   })
                 }
               >
-                Confirm Rejection
+                Confirm Rejection & Notify
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* In-Page Document Preview Modal */}
+      <Dialog open={!!inspectingDoc} onOpenChange={(o) => !o && closeDocModal()}>
+        <DialogContent className="max-w-4xl" onClose={closeDocModal}>
+          {inspectingDoc && (
+            <div className="space-y-4 pt-2">
+              <DialogHeader>
+                <DialogTitle className="text-base">
+                  {inspectingDoc.originalName} ({inspectingDoc.documentType})
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Submitted by Advocate {inspectingDoc.lawyerName}
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="rounded-xl border border-border bg-muted/20 h-[520px] flex items-center justify-center overflow-hidden p-2">
+                {inspectingDoc.mimeType.startsWith("image/") ? (
+                  <img
+                    src={inspectingDoc.blobUrl}
+                    alt={inspectingDoc.originalName}
+                    className="max-h-full max-w-full object-contain rounded-lg"
+                  />
+                ) : (
+                  <iframe
+                    src={inspectingDoc.blobUrl}
+                    title={inspectingDoc.originalName}
+                    className="w-full h-full rounded-lg border-0"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <a href={inspectingDoc.blobUrl} download={inspectingDoc.originalName}>
+                  <Button variant="outline" size="sm" className="gap-1.5 text-xs">
+                    <Download className="w-3.5 h-3.5" /> Download Certificate
+                  </Button>
+                </a>
+                <Button variant="default" size="sm" onClick={closeDocModal}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

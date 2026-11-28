@@ -1,10 +1,13 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { z } from "zod";
+import crypto from "crypto";
+import path from "path";
 import { LawyerVerificationStatus, UserRole } from "@prisma/client";
 import { authenticate } from "../middleware/authenticate.js";
 import { sendError, sendSuccess } from "../utils/response.js";
 import { prisma } from "../lib/prisma.js";
 import { listPublicLawyers, getPublicLawyerById } from "../services/lawyer/lawyerService.js";
+import { uploadBufferToS3 } from "../services/storage/s3Client.js";
 
 export const lawyersRouter = Router();
 
@@ -184,6 +187,40 @@ lawyersRouter.post("/me/profile", authenticate, async (req, res) => {
 });
 
 /**
+ * POST /api/v1/lawyers/me/documents/upload-relay
+ * Upload verification certificate binary to S3
+ */
+lawyersRouter.post(
+  "/me/documents/upload-relay",
+  authenticate,
+  express.raw({ type: "*/*", limit: "25mb" }),
+  async (req, res) => {
+    const user = req.user;
+    if (!user) {
+      return sendError(res, "UNAUTHORIZED", "Authentication required", 401);
+    }
+
+    const profile = await prisma.lawyerProfile.findUnique({
+      where: { userId: user.id },
+    });
+    if (!profile) {
+      return sendError(res, "PROFILE_REQUIRED", "Please create lawyer profile before uploading documents", 400);
+    }
+
+    const originalName = (req.query["filename"] as string) || "certificate.pdf";
+    const mimeType = (req.headers["content-type"] as string) || "application/pdf";
+    const ext = path.extname(originalName) || ".pdf";
+    const safeBase = path.basename(originalName, ext).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 30);
+    const storageKey = `lawyers/${profile.id}/${Date.now()}-${safeBase}-${crypto.randomUUID().slice(0, 8)}${ext}`;
+
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body);
+    await uploadBufferToS3(storageKey, buffer, mimeType);
+
+    return sendSuccess(res, { storageKey, mimeType }, "Document uploaded to storage", 201);
+  }
+);
+
+/**
  * POST /api/v1/lawyers/me/documents
  * Submit verification document (Bar Council enrollment certificate, Bar ID)
  */
@@ -215,6 +252,14 @@ lawyersRouter.post("/me/documents", authenticate, async (req, res) => {
         storageKey: parse.data.storageKey,
       },
     });
+
+    // If previously rejected, re-queue profile for admin review upon new document upload
+    if (profile.verificationStatus === LawyerVerificationStatus.REJECTED) {
+      await prisma.lawyerProfile.update({
+        where: { id: profile.id },
+        data: { verificationStatus: LawyerVerificationStatus.PENDING },
+      });
+    }
 
     return sendSuccess(res, doc, "Verification document submitted", 201);
   } catch (err: any) {

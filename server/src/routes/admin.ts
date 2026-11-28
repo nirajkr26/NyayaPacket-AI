@@ -213,6 +213,11 @@ adminRouter.patch("/users/:id/status", async (req, res) => {
     });
 
     clearUserCache(user.authUserId);
+    try {
+      await redis.del(ADMIN_METRICS_CACHE_KEY);
+    } catch {
+      // Non-blocking
+    }
 
     // Write audit log
     await logAuditEvent({

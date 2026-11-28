@@ -10,7 +10,7 @@ import {
   Save,
   Check,
 } from "lucide-react";
-import { api } from "../../lib/apiClient";
+import { api, axiosInstance } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
@@ -102,11 +102,27 @@ export function LawyerOnboardingPage() {
     },
   });
 
-  // Upload Document Mutation
+  // Upload Document Mutation (uploads actual binary to S3 via relay, then registers record)
   const uploadDocMutation = useMutation({
     mutationFn: async () => {
       if (!docFile) throw new Error("Please select a verification document to upload.");
-      const storageKey = `lawyers/${profile?.id || "doc"}/${Date.now()}-${docFile.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      setError(null);
+
+      const uploadRes = await axiosInstance.post(
+        `/lawyers/me/documents/upload-relay?filename=${encodeURIComponent(docFile.name)}`,
+        docFile,
+        {
+          headers: {
+            "Content-Type": docFile.type || "application/pdf",
+          },
+        }
+      );
+
+      const storageKey = uploadRes.data?.data?.storageKey;
+      if (!storageKey) {
+        throw new Error("Storage key not returned from upload");
+      }
+
       const res = await api.post("/lawyers/me/documents", {
         documentType: docType,
         originalName: docFile.name,
@@ -126,9 +142,25 @@ export function LawyerOnboardingPage() {
   });
 
   const verificationStatus = profile?.verificationStatus || "PENDING";
+  const latestRejectionNote = profile?.verificationDocuments?.find((d: any) => d.reviewNotes)?.reviewNotes;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      {verificationStatus === "REJECTED" && (
+        <div className="p-4 rounded-xl border border-destructive/40 bg-destructive/10 text-destructive space-y-1.5">
+          <div className="flex items-center gap-2 font-bold text-sm">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Bar Council Accreditation Rejected</span>
+          </div>
+          <p className="text-xs leading-relaxed">
+            <strong>Admin Review Reason:</strong>{" "}
+            {latestRejectionNote || "Please review your Bar Council enrollment details and upload clear supporting certificates below."}
+          </p>
+          <p className="text-[11px] opacity-90">
+            Uploading a corrected certificate below will automatically re-submit your profile for Admin review.
+          </p>
+        </div>
+      )}
       {/* Verification Standing Status Card */}
       <Card className="glass-card border-border">
         <CardContent className="p-6">
