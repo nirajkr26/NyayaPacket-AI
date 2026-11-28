@@ -1,14 +1,22 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { Scale, Lock, Mail, ArrowRight, ShieldCheck, User, Briefcase, ShieldAlert, Sparkles } from "lucide-react";
+import {
+  Scale,
+  ArrowRight,
+  ShieldCheck,
+  User,
+  Briefcase,
+  ShieldAlert,
+  Lock,
+  FileCheck2,
+  AlertCircle,
+} from "lucide-react";
 import { useAuth, type UserRole } from "../../context/AuthContext";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
-import { Badge } from "../../components/ui/Badge";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/Tabs";
 
-function GoogleIcon({ className = "w-5 h-5" }: { className?: string }) {
+function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24">
       <path
@@ -44,7 +52,6 @@ export function LoginPage() {
   const [isEmailLoading, setIsEmailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // If already authenticated, redirect to appropriate role portal
   React.useEffect(() => {
     if (isAuthenticated && user) {
       const from = (location.state as any)?.from?.pathname;
@@ -65,7 +72,6 @@ export function LoginPage() {
     setDemoLoadingRole(role);
     try {
       await loginWithMockRole(role);
-      // Navigation is handled by the useEffect above once user state updates
     } catch (err: any) {
       setError(err?.message || "Failed to log in with demo account");
     } finally {
@@ -106,198 +112,164 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8">
-        {/* Logo and Brand Title */}
-        <div className="text-center space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2.5 group">
-            <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-              <Scale className="w-6 h-6" />
-            </div>
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Sign In to NyayaPacket AI</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Citizen Case Management & Bar-Accredited Legal Delivery Platform
+    <div className="min-h-[calc(100vh-4rem)] grid grid-cols-1 lg:grid-cols-12 bg-background">
+      {/* Left Brand Authority Panel */}
+      <div className="hidden lg:flex lg:col-span-5 bg-slate-950 text-slate-50 p-12 flex-col justify-between relative overflow-hidden border-r border-slate-800">
+        <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
+
+        <div className="relative z-10 space-y-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>DPDP Zero-Trust Legal Vault</span>
+          </div>
+
+          <h2 className="font-serif-display text-4xl font-semibold leading-tight text-white">
+            Structured evidence. <br />
+            <span className="text-amber-400 italic">Court-ready clarity.</span>
+          </h2>
+
+          <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+            Access your private legal workspace to organize dispute chronologies, index OCR-verified documents, and consult Bar Council accredited advocates.
           </p>
         </div>
 
-        {/* Instant Demo Sandbox Card */}
-        <Card className="border-accent/40 bg-accent/5 backdrop-blur-sm shadow-md">
-          <CardHeader className="pb-3 pt-4 px-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-accent" />
-                <CardTitle className="text-xs sm:text-sm font-bold text-foreground">
-                  Instant Demo Access (Zero Friction)
-                </CardTitle>
-              </div>
-              <Badge variant="accent" className="text-[10px]">1-Click</Badge>
-            </div>
-            <CardDescription className="text-xs text-muted-foreground">
-              Select any role below to immediately provision a live session against Neon PostgreSQL:
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="px-4 pb-4 space-y-2.5">
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full justify-between h-10 border-border hover:border-primary/50 text-xs font-semibold"
-              onClick={() => handleDemoLogin("CITIZEN")}
-              isLoading={demoLoadingRole === "CITIZEN"}
-              disabled={isLoading || !!demoLoadingRole}
-            >
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-primary" />
-                <span>Citizen Portal (Rahul Sharma)</span>
-              </div>
-              <Badge variant="secondary" className="text-[10px]">Client</Badge>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full justify-between h-10 border-border hover:border-emerald-500/50 text-xs font-semibold"
-              onClick={() => handleDemoLogin("LAWYER")}
-              isLoading={demoLoadingRole === "LAWYER"}
-              disabled={isLoading || !!demoLoadingRole}
-            >
-              <div className="flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Advocate Portal (Adv. Vikram Sharma)</span>
-              </div>
-              <Badge variant="success" className="text-[10px]">Verified Bar</Badge>
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              className="w-full justify-between h-10 border-border hover:border-red-500/50 text-xs font-semibold"
-              onClick={() => handleDemoLogin("ADMIN")}
-              isLoading={demoLoadingRole === "ADMIN"}
-              disabled={isLoading || !!demoLoadingRole}
-            >
-              <div className="flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
-                <span>Platform Admin Portal</span>
-              </div>
-              <Badge variant="destructive" className="text-[10px]">Full Audit</Badge>
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Standard Email / Password Form */}
-        <Card className="glass-card shadow-lg border-border">
-          <CardContent className="p-6">
-            {/* Account Type Selection */}
-            <div className="space-y-1.5 mb-5">
-              <label className="text-xs font-semibold text-foreground">Sign In Role</label>
-              <Tabs
-                defaultValue={selectedRole}
-                value={selectedRole}
-                onValueChange={(val) => setSelectedRole(val as UserRole)}
-                className="w-full"
-              >
-                <TabsList className="grid grid-cols-2 w-full">
-                  <TabsTrigger value="CITIZEN" className="gap-2 text-xs">
-                    <User className="w-3.5 h-3.5" /> Citizen Portal
-                  </TabsTrigger>
-                  <TabsTrigger value="LAWYER" className="gap-2 text-xs">
-                    <Briefcase className="w-3.5 h-3.5" /> Advocate Portal
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
-
-            {/* Google OAuth Button */}
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full h-11 border-border hover:bg-accent/10 hover:border-primary/50 text-xs sm:text-sm font-semibold flex items-center justify-center gap-3 shadow-sm transition-all duration-200"
-              onClick={handleGoogleSignIn}
-              isLoading={isGoogleLoading}
-              disabled={isLoading || !!demoLoadingRole}
-            >
-              <GoogleIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-              <span>Continue with Google as {selectedRole === "LAWYER" ? "Advocate" : "Citizen"}</span>
-            </Button>
-
-            {/* Divider */}
-            <div className="relative my-4">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border" />
-              </div>
-              <div className="relative flex justify-center text-[11px] uppercase">
-                <span className="bg-card px-2 text-muted-foreground font-medium tracking-wider">
-                  Or continue with email
-                </span>
-              </div>
-            </div>
-
-            <form onSubmit={handleStandardSubmit} className="space-y-4">
-              {error && (
-                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
-                  {error}
-                </div>
-              )}
-
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Email Address</label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="email"
-                    placeholder="name@example.com"
-                    className="pl-9"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-foreground">Password</label>
-                  <a href="#forgot" className="text-[11px] text-primary hover:underline">
-                    Forgot password?
-                  </a>
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="password"
-                    placeholder="••••••••"
-                    className="pl-9"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                variant="default"
-                className="w-full font-bold h-10 gap-2 shadow-sm"
-                isLoading={isEmailLoading}
-                disabled={isLoading || !!demoLoadingRole}
-              >
-                Sign In as {selectedRole === "LAWYER" ? "Advocate" : "Citizen"} <ArrowRight className="w-4 h-4" />
-              </Button>
-            </form>
-
-            <div className="mt-6 text-center text-xs text-muted-foreground space-y-2">
-              <p>
-                Don't have an account?{" "}
-                <Link to="/register" className="font-semibold text-primary hover:underline">
-                  Create Account
-                </Link>
+        <div className="relative z-10 space-y-4 pt-8 border-t border-slate-800">
+          <div className="flex items-start gap-3">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-bold text-white">Strict Citizen Ownership</p>
+              <p className="text-[11px] text-slate-400">
+                No advocate or admin can inspect your evidence without an explicit scoped Access Grant.
               </p>
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground/80 pt-2 border-t border-border/50">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Protected by DPDP Act 2023 Compliant Zero-Trust Encryption</span>
-              </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+          <div className="flex items-start gap-3">
+            <FileCheck2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-bold text-white">SHA-256 Tamper-Evident Dossiers</p>
+              <p className="text-[11px] text-slate-400">
+                Every compiled PDF packet carries a cryptographic digest and verified source provenance.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Sign-In Form */}
+      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-md space-y-6">
+          <div className="space-y-1.5">
+            <Link to="/" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground mb-2">
+              <Scale className="w-4 h-4 text-accent" /> NyayaPacket AI
+            </Link>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Sign in to your workspace
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Select your portal role and sign in with Google or email credentials.
+            </p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Role Selector */}
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-foreground block">Portal Role</label>
+            <Tabs value={selectedRole} onValueChange={(v) => setSelectedRole(v as UserRole)}>
+              <TabsList className="grid grid-cols-3 w-full">
+                <TabsTrigger value="CITIZEN" className="text-xs gap-1.5">
+                  <User className="w-3.5 h-3.5" /> Citizen
+                </TabsTrigger>
+                <TabsTrigger value="LAWYER" className="text-xs gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5" /> Advocate
+                </TabsTrigger>
+                <TabsTrigger value="ADMIN" className="text-xs gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5" /> Admin
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+
+          {/* Google OAuth */}
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full h-11 font-semibold gap-2.5"
+            onClick={handleGoogleSignIn}
+            isLoading={isGoogleLoading}
+          >
+            <GoogleIcon className="w-4 h-4" />
+            <span>Continue with Google ({selectedRole.toLowerCase()})</span>
+          </Button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="flex-shrink mx-3 text-[10px] uppercase tracking-wider font-bold text-muted-foreground">
+              Or email credentials
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
+          <form onSubmit={handleStandardSubmit} className="space-y-4">
+            <Input
+              label="Email Address"
+              type="email"
+              placeholder="name@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <Input
+              label="Password"
+              type="password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            <Button
+              type="submit"
+              className="w-full h-11 font-bold"
+              isLoading={isEmailLoading || isLoading}
+            >
+              Sign In <ArrowRight className="w-4 h-4" />
+            </Button>
+          </form>
+
+          {/* Instant Demo Access Bar */}
+          <div className="pt-4 border-t border-border space-y-2.5">
+            <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+              Instant Sandbox Demo Access
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {(["CITIZEN", "LAWYER", "ADMIN"] as const).map((role) => (
+                <Button
+                  key={role}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="text-xs font-semibold"
+                  isLoading={demoLoadingRole === role}
+                  onClick={() => handleDemoLogin(role)}
+                >
+                  {role === "CITIZEN" ? "Citizen" : role === "LAWYER" ? "Advocate" : "Admin"}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs text-center text-muted-foreground">
+            Don&apos;t have an account?{" "}
+            <Link to="/register" className="font-bold text-primary hover:underline">
+              Create free account
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

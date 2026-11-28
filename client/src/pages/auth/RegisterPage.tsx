@@ -1,13 +1,20 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Scale, Lock, Mail, User, Phone, Briefcase, Award, ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Scale,
+  User,
+  Briefcase,
+  ArrowRight,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { useAuth, type UserRole } from "../../context/AuthContext";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/Tabs";
 
-function GoogleIcon({ className = "w-5 h-5" }: { className?: string }) {
+function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24">
       <path
@@ -45,8 +52,10 @@ const STATE_BAR_COUNCILS = [
 export function RegisterPage() {
   const { loginWithCustomUser, loginWithGoogle, isAuthenticated, user, isLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [selectedRole, setSelectedRole] = useState<UserRole>("CITIZEN");
+  const initialRole = searchParams.get("role") === "LAWYER" ? "LAWYER" : "CITIZEN";
+  const [selectedRole, setSelectedRole] = useState<UserRole>(initialRole);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -56,6 +65,20 @@ export function RegisterPage() {
   const [enrollmentYear, setEnrollmentYear] = useState(new Date().getFullYear().toString());
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("role") === "LAWYER") {
+      setSelectedRole("LAWYER");
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (user.role === "ADMIN") navigate("/admin/dashboard", { replace: true });
+      else if (user.role === "LAWYER") navigate("/lawyer/dashboard", { replace: true });
+      else navigate("/dashboard", { replace: true });
+    }
+  }, [isAuthenticated, user, navigate]);
 
   const handleGoogleSignUp = async () => {
     setError(null);
@@ -68,14 +91,6 @@ export function RegisterPage() {
       setIsGoogleLoading(false);
     }
   };
-
-  React.useEffect(() => {
-    if (isAuthenticated && user) {
-      if (user.role === "ADMIN") navigate("/admin/dashboard", { replace: true });
-      else if (user.role === "LAWYER") navigate("/lawyer/dashboard", { replace: true });
-      else navigate("/dashboard", { replace: true });
-    }
-  }, [isAuthenticated, user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,244 +113,187 @@ export function RegisterPage() {
         email: email.trim().toLowerCase(),
         phone: phone.trim() || undefined,
         barCouncilNumber: barCouncilNumber.trim() || undefined,
-        stateBarCouncil,
-        enrollmentYear: parseInt(enrollmentYear, 10) || undefined,
+        stateBarCouncil: selectedRole === "LAWYER" ? stateBarCouncil : undefined,
+        enrollmentYear: selectedRole === "LAWYER" ? parseInt(enrollmentYear, 10) : undefined,
       });
     } catch (err: any) {
-      setError(err?.message || "Failed to create account");
+      setError(err?.message || "Registration failed. Please try again.");
     }
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-lg space-y-6">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2.5 group">
-            <div className="w-12 h-12 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform">
-              <Scale className="w-6 h-6" />
-            </div>
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Create Your Account</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            Join NyayaPacket AI to organize case evidence or offer verified legal counsel
+    <div className="min-h-[calc(100vh-4rem)] grid grid-cols-1 lg:grid-cols-12 bg-background">
+      {/* Left Brand Authority Panel */}
+      <div className="hidden lg:flex lg:col-span-5 bg-slate-950 text-slate-50 p-12 flex-col justify-between relative overflow-hidden border-r border-slate-800">
+        <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:24px_24px] opacity-40 pointer-events-none" />
+
+        <div className="relative z-10 space-y-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300 text-xs font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Free Citizen Intake & Verified Advocate Network</span>
+          </div>
+
+          <h2 className="font-serif-display text-4xl font-semibold leading-tight text-white">
+            Prepare your case <br />
+            <span className="text-amber-400 italic">before step one.</span>
+          </h2>
+
+          <p className="text-sm text-slate-300 leading-relaxed max-w-md">
+            Whether you are a citizen organizing evidence for a consumer or tenancy dispute, or a Bar Council advocate reviewing structured briefs, NyayaPacket streamlines every stage.
           </p>
         </div>
 
-        {/* Form Card */}
-        <Card className="glass-card shadow-lg border-border">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-sm font-bold text-center">Select Account Type</CardTitle>
-            <CardDescription className="text-xs text-center">
-              Choose your role to configure your verified workspace
-            </CardDescription>
-            <div className="pt-2">
-              <Tabs
-                defaultValue={selectedRole}
-                onValueChange={(val) => setSelectedRole(val as UserRole)}
-                className="w-full"
-              >
-                <TabsList className="grid grid-cols-2 w-full">
-                  <TabsTrigger value="CITIZEN" className="gap-2 text-xs">
-                    <User className="w-3.5 h-3.5" /> Citizen / Client
-                  </TabsTrigger>
-                  <TabsTrigger value="LAWYER" className="gap-2 text-xs">
-                    <Briefcase className="w-3.5 h-3.5" /> Legal Advocate
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+        <div className="relative z-10 space-y-3 pt-8 border-t border-slate-800 text-xs text-slate-300">
+          {[
+            "Guided bilingual AI intake interview (English & Hindi)",
+            "Cryptographic SHA-256 hashing on every uploaded exhibit",
+            "Granular, revocable Access Grants for advocate consultations",
+          ].map((item, idx) => (
+            <div key={idx} className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{item}</span>
             </div>
-          </CardHeader>
+          ))}
+        </div>
+      </div>
 
-          <CardContent className="p-6 pt-0">
-            {/* Google OAuth Button */}
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full h-11 border-border hover:bg-accent/10 hover:border-primary/50 text-xs sm:text-sm font-semibold flex items-center justify-center gap-3 shadow-sm transition-all duration-200"
-              onClick={handleGoogleSignUp}
-              isLoading={isGoogleLoading}
-              disabled={isLoading}
-            >
-              <GoogleIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-              <span>Sign up with Google as {selectedRole === "LAWYER" ? "Advocate" : "Citizen"}</span>
+      {/* Right Registration Form */}
+      <div className="lg:col-span-7 flex items-center justify-center p-6 sm:p-12">
+        <div className="w-full max-w-md space-y-6">
+          <div className="space-y-1.5">
+            <Link to="/" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground mb-2">
+              <Scale className="w-4 h-4 text-accent" /> NyayaPacket AI
+            </Link>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+              Create your account
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground">
+              Choose whether you are filing a matter as a Citizen or registering as a Practicing Advocate.
+            </p>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <Tabs value={selectedRole} onValueChange={(v) => setSelectedRole(v as UserRole)}>
+            <TabsList className="grid grid-cols-2 w-full">
+              <TabsTrigger value="CITIZEN" className="text-xs gap-1.5">
+                <User className="w-3.5 h-3.5" /> Citizen
+              </TabsTrigger>
+              <TabsTrigger value="LAWYER" className="text-xs gap-1.5">
+                <Briefcase className="w-3.5 h-3.5" /> Practicing Advocate
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full h-11 font-semibold gap-2.5"
+            onClick={handleGoogleSignUp}
+            isLoading={isGoogleLoading}
+          >
+            <GoogleIcon className="w-4 h-4" />
+            <span>Sign Up with Google ({selectedRole === "LAWYER" ? "Advocate" : "Citizen"})</span>
+          </Button>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-border" />
+            <span className="flex-shrink mx-3 text-[10px] uppercase tracking-wider font-bold text-muted-foreground">
+              Or register with email
+            </span>
+            <div className="flex-grow border-t border-border" />
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Input
+              label="Full Name *"
+              placeholder={selectedRole === "LAWYER" ? "Adv. Priya Nair" : "Niraj Kumar"}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Email Address *"
+                type="email"
+                placeholder="name@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <Input
+                label="Phone (Optional)"
+                type="tel"
+                placeholder="+91 98765 43210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <Input
+              label="Password *"
+              type="password"
+              placeholder="Minimum 6 characters"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+
+            {selectedRole === "LAWYER" && (
+              <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
+                <p className="text-xs font-bold text-foreground">Bar Council Accreditation Details</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="Bar Roll Number *"
+                    placeholder="e.g. D/1234/2018"
+                    value={barCouncilNumber}
+                    onChange={(e) => setBarCouncilNumber(e.target.value)}
+                    required
+                  />
+                  <Input
+                    label="Enrollment Year"
+                    type="number"
+                    min={1950}
+                    max={new Date().getFullYear()}
+                    value={enrollmentYear}
+                    onChange={(e) => setEnrollmentYear(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-foreground">State Bar Council</label>
+                  <select
+                    className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs"
+                    value={stateBarCouncil}
+                    onChange={(e) => setStateBarCouncil(e.target.value)}
+                  >
+                    {STATE_BAR_COUNCILS.map((bc) => (
+                      <option key={bc} value={bc}>
+                        {bc}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <Button type="submit" className="w-full h-11 font-bold" isLoading={isLoading}>
+              Create Account <ArrowRight className="w-4 h-4" />
             </Button>
+          </form>
 
-            {/* Divider */}
-            <div className="relative my-4">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border" />
-              </div>
-              <div className="relative flex justify-center text-[11px] uppercase">
-                <span className="bg-card px-2 text-muted-foreground font-medium tracking-wider">
-                  Or register with credentials
-                </span>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
-                  {error}
-                </div>
-              )}
-
-              {/* Full Name */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
-                  {selectedRole === "LAWYER" ? "Full Legal Name (as on Bar Roll)" : "Full Name"} *
-                </label>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder={selectedRole === "LAWYER" ? "Adv. Vikram Sharma" : "Rahul Sharma"}
-                    className="pl-9"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Email & Phone */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-foreground">Email Address *</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type="email"
-                      placeholder="name@example.com"
-                      className="pl-9"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-foreground">Mobile Phone (Optional)</label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type="tel"
-                      placeholder="+91 98765 43210"
-                      className="pl-9"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Password */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Secure Password *</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    type="password"
-                    placeholder="Minimum 8 characters"
-                    className="pl-9"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
-              {/* Advocate-specific fields */}
-              {selectedRole === "LAWYER" && (
-                <div className="p-4 rounded-xl bg-accent/5 border border-accent/20 space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                    <Award className="w-4 h-4 text-accent" />
-                    <span>Bar Council Verification Details</span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-foreground">Bar Council Enrollment Number *</label>
-                    <Input
-                      placeholder="e.g. D/1234/2018 or MAH/5678/2015"
-                      value={barCouncilNumber}
-                      onChange={(e) => setBarCouncilNumber(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-foreground">State Bar Council</label>
-                      <select
-                        aria-label="State Bar Council"
-                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-primary"
-                        value={stateBarCouncil}
-                        onChange={(e) => setStateBarCouncil(e.target.value)}
-                      >
-                        {STATE_BAR_COUNCILS.map((sbc) => (
-                          <option key={sbc} value={sbc}>
-                            {sbc}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-xs font-semibold text-foreground">Enrollment Year</label>
-                      <Input
-                        type="number"
-                        min="1960"
-                        max={new Date().getFullYear()}
-                        value={enrollmentYear}
-                        onChange={(e) => setEnrollmentYear(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-muted-foreground">
-                    Note: Your profile will undergo certificate review by platform administrators before public
-                    listing.
-                  </p>
-                </div>
-              )}
-
-              {/* Benefits list */}
-              <div className="text-[11px] text-muted-foreground space-y-1 pt-1">
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Free AI-guided conversational case interview & timeline builder</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>Tamper-evident SHA-256 court packet generation</span>
-                </div>
-              </div>
-
-              <Button
-                type="submit"
-                variant="default"
-                className="w-full font-bold h-10 gap-2 shadow-sm"
-                isLoading={isLoading}
-              >
-                Create Account & Proceed <ArrowRight className="w-4 h-4" />
-              </Button>
-            </form>
-
-            <div className="mt-6 text-center text-xs text-muted-foreground space-y-2">
-              <p>
-                Already have an account?{" "}
-                <Link to="/login" className="font-semibold text-primary hover:underline">
-                  Sign In
-                </Link>
-              </p>
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground/80 pt-2 border-t border-border/50">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Zero-Trust Architecture • DPDP Act 2023 Compliant</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          <p className="text-xs text-center text-muted-foreground">
+            Already registered?{" "}
+            <Link to="/login" className="font-bold text-primary hover:underline">
+              Sign in here
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );
