@@ -68,7 +68,7 @@ export function AdminLawyerVerificationPage() {
     mimeType: string;
   } | null>(null);
   const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
-  const [processingLawyerId, setProcessingLawyerId] = useState<string | null>(null);
+  const [processingIds, setProcessingIds] = useState<string[]>([]);
 
   const { data: lawyers, isLoading, refetch } = useQuery<LawyerRecord[]>({
     queryKey: ["admin-lawyers", statusFilter],
@@ -90,22 +90,22 @@ export function AdminLawyerVerificationPage() {
       notes?: string;
     }) => {
       setActionError(null);
-      setProcessingLawyerId(lawyerId);
+      setProcessingIds((prev) => (prev.includes(lawyerId) ? prev : [...prev, lawyerId]));
       const res = await api.patch(`/admin/lawyers/${lawyerId}/verification`, {
         status,
         notes,
       });
       return res.data;
     },
-    onSuccess: () => {
-      setProcessingLawyerId(null);
+    onSuccess: (_data, variables) => {
+      setProcessingIds((prev) => prev.filter((id) => id !== variables.lawyerId));
       setRejectingLawyer(null);
       setRejectionNotes("");
       refetch();
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
     },
-    onError: (err: any) => {
-      setProcessingLawyerId(null);
+    onError: (err: any, variables) => {
+      setProcessingIds((prev) => prev.filter((id) => id !== variables.lawyerId));
       setActionError(err?.message || "Failed to update advocate verification status");
     },
   });
@@ -350,8 +350,8 @@ export function AdminLawyerVerificationPage() {
                       size="sm"
                       className="text-xs font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                       onClick={() => decisionMutation.mutate({ lawyerId: lawyer.id, status: "APPROVED" })}
-                      isLoading={decisionMutation.isPending && processingLawyerId === lawyer.id}
-                      disabled={decisionMutation.isPending}
+                      isLoading={processingIds.includes(lawyer.id)}
+                      disabled={processingIds.includes(lawyer.id)}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> Approve & Certify Advocate
                     </Button>
