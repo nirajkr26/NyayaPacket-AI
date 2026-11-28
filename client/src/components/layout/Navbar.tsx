@@ -59,6 +59,13 @@ export function Navbar() {
     return "/dashboard";
   };
 
+  const getProfilePath = () => {
+    if (!user) return "/login";
+    if (user.role === "ADMIN") return "/admin/profile";
+    if (user.role === "LAWYER") return "/lawyer/profile";
+    return "/dashboard/profile";
+  };
+
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
     if (location.pathname === "/") {
@@ -174,8 +181,12 @@ export function Navbar() {
                 aria-haspopup="menu"
                 className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-2.5 py-1.5 text-sm font-medium hover:bg-muted/70 hover:border-foreground/20 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shrink-0">
-                  {userInitial}
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shrink-0 overflow-hidden">
+                  {user.profileImage ? (
+                    <img src={user.profileImage} alt={user.fullName} className="w-full h-full object-cover" />
+                  ) : (
+                    userInitial
+                  )}
                 </div>
                 <div className="text-left hidden lg:block">
                   <p className="text-xs font-semibold leading-tight text-foreground max-w-[130px] truncate">
@@ -215,6 +226,15 @@ export function Navbar() {
                       <User className="h-4 w-4 text-emerald-500" aria-hidden="true" />
                     )}
                     Go to Portal Dashboard
+                  </Link>
+                  <Link
+                    to={getProfilePath()}
+                    role="menuitem"
+                    onClick={() => setUserDropdownOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+                  >
+                    <LayoutDashboard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                    Profile &amp; Settings
                   </Link>
                   <button
                     type="button"

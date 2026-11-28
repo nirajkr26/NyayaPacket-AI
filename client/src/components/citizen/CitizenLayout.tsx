@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Scale, FolderLock, PlusCircle, Users, ShieldCheck } from "lucide-react";
+import { Scale, FolderLock, PlusCircle, Users, ShieldCheck, UserCog } from "lucide-react";
 import { PortalShell } from "../layout/PortalShell";
 import { Button } from "../ui/Button";
 
@@ -14,6 +14,7 @@ export function CitizenLayout() {
         { label: "My Legal Matters", path: "/dashboard", icon: FolderLock, exact: true },
         { label: "New Case Intake", path: "/dashboard/cases/new", icon: PlusCircle },
         { label: "Advocate Directory", path: "/lawyers", icon: Users },
+        { label: "Profile & Settings", path: "/dashboard/profile", icon: UserCog },
       ]}
       shieldTitle="DPDP Zero-Trust Vault"
       shieldDescription="Your evidence and statements stay isolated until you issue a scoped Access Grant."

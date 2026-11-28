@@ -36,6 +36,7 @@ const AdminCasesPage = lazy(() => import("./pages/admin/AdminCasesPage").then(m 
 const AdminAuditLogsPage = lazy(() => import("./pages/admin/AdminAuditLogsPage").then(m => ({ default: m.AdminAuditLogsPage })));
 const AdminQueuesPage = lazy(() => import("./pages/admin/AdminQueuesPage").then(m => ({ default: m.AdminQueuesPage })));
 const AdminTaxonomyPage = lazy(() => import("./pages/admin/AdminTaxonomyPage").then(m => ({ default: m.AdminTaxonomyPage })));
+const ProfileSettingsPage = lazy(() => import("./pages/common/ProfileSettingsPage").then(m => ({ default: m.ProfileSettingsPage })));
 
 // Fallback Loading Spinner
 function PageLoader() {
@@ -90,6 +91,7 @@ export default function App() {
                   <Route index element={<CitizenDashboard />} />
                   <Route path="cases/new" element={<CreateCaseWizard />} />
                   <Route path="cases/:caseId" element={<CaseDetailPage />} />
+                  <Route path="profile" element={<ProfileSettingsPage />} />
                 </Route>
 
                 {/* Lawyer Portal (Phase 15) */}
@@ -106,6 +108,7 @@ export default function App() {
                   <Route path="consultations" element={<LawyerDashboard />} />
                   <Route path="onboarding" element={<LawyerOnboardingPage />} />
                   <Route path="cases/:caseId" element={<SharedCaseWorkspacePage />} />
+                  <Route path="profile" element={<ProfileSettingsPage />} />
                 </Route>
 
                 {/* Admin Portal (Phase 16) */}
@@ -125,6 +128,7 @@ export default function App() {
                   <Route path="taxonomy" element={<AdminTaxonomyPage />} />
                   <Route path="queues" element={<AdminQueuesPage />} />
                   <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+                  <Route path="profile" element={<ProfileSettingsPage />} />
                 </Route>
 
                 {/* 404 Fallback */}

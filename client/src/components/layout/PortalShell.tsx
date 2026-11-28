@@ -231,12 +231,23 @@ export function PortalShell({
             collapsed ? "flex-col justify-center" : "justify-between"
           )}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              title={collapsed ? `${user?.fullName || "User"} (${user?.role || ""})` : undefined}
-              className="w-8 h-8 rounded-lg bg-secondary text-secondary-foreground font-bold flex items-center justify-center text-xs shrink-0 border border-border"
-            >
-              {initials}
+          <Link
+            to={
+              user?.role === "ADMIN"
+                ? "/admin/profile"
+                : user?.role === "LAWYER"
+                  ? "/lawyer/profile"
+                  : "/dashboard/profile"
+            }
+            className="flex items-center gap-2.5 min-w-0 rounded-lg hover:opacity-85 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            title="Edit Profile & Settings"
+          >
+            <div className="w-8 h-8 rounded-lg bg-secondary text-secondary-foreground font-bold flex items-center justify-center text-xs shrink-0 border border-border overflow-hidden">
+              {user?.profileImage ? (
+                <img src={user.profileImage} alt={user.fullName} className="w-full h-full object-cover" />
+              ) : (
+                initials
+              )}
             </div>
             {!collapsed && (
               <div className="min-w-0">
@@ -246,7 +257,7 @@ export function PortalShell({
                 </p>
               </div>
             )}
-          </div>
+          </Link>
 
           <Button
             type="button"

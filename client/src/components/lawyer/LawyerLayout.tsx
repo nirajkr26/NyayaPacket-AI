@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Scale, Briefcase, Award, Users, ShieldCheck } from "lucide-react";
+import { Scale, Briefcase, Award, Users, ShieldCheck, UserCog } from "lucide-react";
 import { PortalShell } from "../layout/PortalShell";
 import { Badge } from "../ui/Badge";
 
@@ -14,6 +14,7 @@ export function LawyerLayout() {
         { label: "Chambers Dashboard", path: "/lawyer/dashboard", icon: Briefcase, exact: true },
         { label: "Bar Verification & Profile", path: "/lawyer/onboarding", icon: Award },
         { label: "Public Directory", path: "/lawyers", icon: Users },
+        { label: "Profile & Settings", path: "/lawyer/profile", icon: UserCog },
       ]}
       shieldTitle="Privileged Chambers"
       shieldDescription="Private lawyer notes remain encrypted and hidden from citizens & administrators."
