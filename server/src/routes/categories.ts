@@ -15,12 +15,14 @@ const CATEGORIES_CACHE_TTL_SEC = 3600; // 1 hour
  */
 categoriesRouter.get("/", async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    // 1. Try Redis cache first
+    // 1. Try Redis cache first (ignore empty cached arrays)
     try {
       const cached = await redis.get(CATEGORIES_CACHE_KEY);
       if (cached) {
         const parsed = JSON.parse(cached);
-        return sendSuccess(res, parsed, "Case categories retrieved successfully (cached)");
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return sendSuccess(res, parsed, "Case categories retrieved successfully (cached)");
+        }
       }
     } catch {
       // Continue to DB if Redis lookup fails
@@ -40,11 +42,13 @@ categoriesRouter.get("/", async (_req: Request, res: Response, next: NextFunctio
       })
     );
 
-    // 3. Cache result in background
-    try {
-      await redis.setex(CATEGORIES_CACHE_KEY, CATEGORIES_CACHE_TTL_SEC, JSON.stringify(categories));
-    } catch {
-      // Silent cache write error
+    // 3. Cache non-empty result in background
+    if (categories.length > 0) {
+      try {
+        await redis.setex(CATEGORIES_CACHE_KEY, CATEGORIES_CACHE_TTL_SEC, JSON.stringify(categories));
+      } catch {
+        // Silent cache write error
+      }
     }
 
     return sendSuccess(res, categories, "Case categories retrieved successfully");
