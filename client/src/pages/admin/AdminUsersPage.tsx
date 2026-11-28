@@ -1,14 +1,11 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  Users,
-  ShieldCheck,
-  ShieldAlert,
   Search,
-  Filter,
   CheckCircle2,
   Ban,
-  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
@@ -36,15 +33,20 @@ export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
+  const [activeFilter, setActiveFilter] = useState("ALL");
+  const [page, setPage] = useState(1);
   const [selectedUserForStatus, setSelectedUserForStatus] = useState<UserItem | null>(null);
   const [statusReason, setStatusReason] = useState("");
 
   const { data, isLoading, refetch } = useQuery<{ items: UserItem[]; pagination: any }>({
-    queryKey: ["admin-users", search, roleFilter],
+    queryKey: ["admin-users", search, roleFilter, activeFilter, page],
     queryFn: async () => {
       const params = new URLSearchParams();
+      params.set("page", String(page));
+      params.set("limit", "20");
       if (search.trim()) params.set("search", search.trim());
       if (roleFilter !== "ALL") params.set("role", roleFilter);
+      if (activeFilter !== "ALL") params.set("isActive", activeFilter);
       const res = await api.get<UserItem[]>(`/admin/users?${params.toString()}`);
       return { items: res.data || [], pagination: res.pagination };
     },
@@ -89,12 +91,28 @@ export function AdminUsersPage() {
             aria-label="Filter Users by Role"
             className="h-9 px-2.5 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
+            onChange={(e) => {
+              setRoleFilter(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="ALL">All Roles</option>
             <option value="CITIZEN">Citizen</option>
             <option value="LAWYER">Advocate</option>
             <option value="ADMIN">Platform Admin</option>
+          </select>
+          <select
+            aria-label="Filter Users by Status"
+            className="h-9 px-2.5 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+            value={activeFilter}
+            onChange={(e) => {
+              setActiveFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="true">Active Only</option>
+            <option value="false">Suspended Only</option>
           </select>
         </div>
       </div>
@@ -180,6 +198,27 @@ export function AdminUsersPage() {
           </div>
         </CardContent>
       </Card>
+
+      {data?.pagination && data.pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            Page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} users)
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= data.pagination.totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Suspend / Reactivate Confirmation Modal */}
       <Dialog open={!!selectedUserForStatus} onOpenChange={() => setSelectedUserForStatus(null)}>

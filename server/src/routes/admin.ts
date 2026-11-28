@@ -246,10 +246,24 @@ adminRouter.get("/cases", async (req, res) => {
   const limit = Math.min(100, Math.max(1, parseInt(req.query["limit"] as string, 10) || 20));
   const skip = (page - 1) * limit;
 
+  const status = req.query["status"] as string | undefined;
+  const search = req.query["search"] as string | undefined;
+
+  const where: any = {};
+  if (status) where.status = status;
+  if (search && search.trim()) {
+    const term = search.trim();
+    where.OR = [
+      { title: { contains: term, mode: "insensitive" } },
+      { caseNumber: { contains: term, mode: "insensitive" } },
+    ];
+  }
+
   try {
     const [total, cases] = await Promise.all([
-      prisma.case.count(),
+      prisma.case.count({ where }),
       prisma.case.findMany({
+        where,
         skip,
         take: limit,
         select: {
