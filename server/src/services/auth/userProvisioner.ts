@@ -57,10 +57,11 @@ export async function getOrProvisionUser(
         : null;
 
     const updates: any = {};
-    if (fullName && fullName !== existingUser.fullName) {
+    // Only backfill empty name/avatar from token; never overwrite user-edited profile fields
+    if (!existingUser.fullName && fullName) {
       updates.fullName = fullName;
     }
-    if (profileImage && profileImage !== existingUser.profileImage) {
+    if (!existingUser.profileImage && profileImage) {
       updates.profileImage = profileImage;
     }
     if (requestedRole && requestedRole !== existingUser.role) {

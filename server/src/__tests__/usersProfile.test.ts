@@ -56,6 +56,14 @@ describe("User Profile & Avatar Management", () => {
     expect(res.body.data.fullName).toBe("Updated Citizen Name");
     expect(res.body.data.phone).toBe("+91 9876543210");
     expect(res.body.data.role).toBe("CITIZEN");
+
+    // Subsequent /auth/me with original token must NOT revert the saved fullName
+    const meRes = await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", `Bearer ${citizenToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.data.fullName).toBe("Updated Citizen Name");
+    expect(meRes.body.data.phone).toBe("+91 9876543210");
   });
 
   it("POST /api/v1/users/me/avatar uploads avatar image and DELETE removes it", async () => {
