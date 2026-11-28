@@ -375,13 +375,33 @@ cd server
 bun install
 
 # Run database migrations
-bunx prisma migrate dev
+bunx prisma migrate deploy
 
-# Seed standard dispute categories and initial data
-bun run src/scripts/seed.ts
+# Optional: Seed standard dispute categories & practice areas
+bun run prisma/seed.ts
 ```
 
-### Running the Services
+### One-Click Docker Startup (Recommended)
+
+Start the entire stack (PostgreSQL, Redis, MinIO + bucket init, API server with auto-migrations & 3 demo accounts, BullMQ worker, and Nginx-proxied React client) in one command:
+
+```bash
+./start.sh
+# or directly:
+docker compose up --build -d
+```
+
+Once running:
+- **Web App:** `http://localhost:3000`
+- **API Health:** `http://localhost:5000/health`
+- **MinIO Console:** `http://localhost:9001` (`minioadmin` / `minioadminpassword`)
+
+Default seeded demo accounts (created automatically on an empty database):
+- **Admin:** `admin@nyayapacket.in` (`Demo Administrator`)
+- **Citizen:** `rahul.sharma@nyayapacket.in` (`Rahul Sharma`)
+- **Advocate:** `vikram.sharma@nyayapacket.in` (`Adv. Vikram Sharma`, approved & listed)
+
+### Running the Services (Manual Local Dev)
 
 Start each service in a separate terminal:
 
@@ -469,8 +489,9 @@ The backend exposes a structured RESTful API under `/api/v1`:
 - `POST /api/v1/cases/:id/verification` — Submit citizen sign-off snapshot.
 
 ### PDF Dossier Generation
-- `POST /api/v1/cases/:id/packets/generate` — Compile tamper-evident PDF Court Dossier.
+- `POST /api/v1/cases/:id/packets/generate` — Compile tamper-evident PDF Court Dossier (Puppeteer Chromium with spec-compliant PDF fallback).
 - `GET /api/v1/cases/:id/packets` — List generated packet versions.
+- `GET /api/v1/cases/:id/packets/:version/file` — Stream PDF binary directly for inline preview & download.
 - `GET /api/v1/cases/:id/packets/:version/download` — Obtain presigned packet download URL.
 
 ### Advocate Directory & Access Grants
@@ -495,6 +516,9 @@ The backend exposes a structured RESTful API under `/api/v1`:
 
 Detailed architectural specifications and engineering standards are available in the [`docs/`](docs/) directory:
 
+- [**Deployment Guide**](docs/DEPLOYMENT_GUIDE.md) — Production environment variables, Docker Compose one-click setup, and security checklist.
+- [**UI/UX Redesign Tracker**](UI_UX_REDESIGN_TRACKER.md) — Portal-level Judicial Alabaster/Obsidian redesign matrix.
+- [**Component Redesign Tracker**](COMPONENT_REDESIGN_TRACKER.md) — Component-by-component audit and completion log across all 25 UI components.
 - [**Project Understanding**](docs/PROJECT_UNDERSTANDING.md) — Platform vision, ethical boundaries, role profiles, and dispute journeys.
 - [**Implementation Decisions**](docs/IMPLEMENTATION_DECISIONS.md) — Technical choices regarding Better Auth, Gemini Vision, Deepgram, Upstash Redis, and Neon S3.
 - [**Security Design**](docs/SECURITY_DESIGN.md) — Zero-trust authorization matrix, Anti-IDOR evaluation, and cryptographic integrity controls.

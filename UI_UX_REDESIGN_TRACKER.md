@@ -12,9 +12,11 @@
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **Phase 1: Design Foundation** | `index.html`, `index.css` | Done | Done | Done | Done | Passed | **COMPLETE** |
 | **Phase 2: Global Shell** | `PortalShell`, `CitizenLayout`, `LawyerLayout`, `AdminLayout` | Done | Done | Done | Done | Passed | **COMPLETE** |
-| **Phase 3: Shared UI Kit** | `Button`, `Card`, `Input`, `Textarea`, `Badge`, `Tabs`, `Table`, `Dialog` | Done | Done | Done | Done | Passed | **COMPLETE** |
+| **Phase 3: Shared UI Kit** | `Button`, `Card`, `Input`, `Textarea`, `Badge`, `Tabs`, `Table`, `Dialog`, `Skeleton` | Done | Done | Done | Done | Passed | **COMPLETE** |
 | **Phase 4A: Auth Pages** | `/login`, `/register` | Done | Done | Done | Done | Passed | **COMPLETE** |
-| **Phase 4B: Public Pages** | `/`, `/lawyers` | Done | Done | Done | Done | Pending | **VISUAL QA** |
+| **Phase 4B: Public Pages** | `/`, `/lawyers` | Done | Done | Done | Done | Passed | **COMPLETE** |
 | **Phase 4C: Citizen Portal** | `/dashboard`, `/cases/new`, `/cases/:id` | Done | Done | Done | Done | Passed | **COMPLETE** |
 | **Phase 4D: Advocate Portal** | `/lawyer/dashboard`, `/lawyer/onboarding`, `/lawyer/cases/:id` | Done | Done | Done | Done | Passed | **COMPLETE** |
 | **Phase 4E: Admin Portal** | `/admin/*` | Done | Done | Done | Done | Passed | **COMPLETE** |
+
+For the granular, component-by-component audit across all 25 UI, layout, and workspace components, see [`COMPONENT_REDESIGN_TRACKER.md`](./COMPONENT_REDESIGN_TRACKER.md).
