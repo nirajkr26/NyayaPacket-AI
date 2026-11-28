@@ -25,7 +25,7 @@ function normalizeIndianPhone(raw: string | null | undefined): string | null | u
   if (!trimmed) return null;
   const withoutPrefix = trimmed.startsWith("+91") ? trimmed.slice(3) : trimmed;
   const digits = withoutPrefix.replace(/\D/g, "");
-  return `+91 ${digits}`;
+  return `+91${digits}`;
 }
 
 const updateUserSchema = z.object({

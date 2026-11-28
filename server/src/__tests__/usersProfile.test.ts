@@ -54,7 +54,7 @@ describe("User Profile & Avatar Management", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.fullName).toBe("Updated Citizen Name");
-    expect(res.body.data.phone).toBe("+91 9876543210");
+    expect(res.body.data.phone).toBe("+919876543210");
     expect(res.body.data.role).toBe("CITIZEN");
 
     // Subsequent /auth/me with original token must NOT revert the saved fullName
@@ -63,7 +63,7 @@ describe("User Profile & Avatar Management", () => {
       .set("Authorization", `Bearer ${citizenToken}`);
     expect(meRes.status).toBe(200);
     expect(meRes.body.data.fullName).toBe("Updated Citizen Name");
-    expect(meRes.body.data.phone).toBe("+91 9876543210");
+    expect(meRes.body.data.phone).toBe("+919876543210");
 
     // Raw 10-digit phone auto-prefixes +91; 9-digit phone is rejected
     const rawRes = await request(app)
@@ -71,7 +71,7 @@ describe("User Profile & Avatar Management", () => {
       .set("Authorization", `Bearer ${citizenToken}`)
       .send({ phone: "9123456789" });
     expect(rawRes.status).toBe(200);
-    expect(rawRes.body.data.phone).toBe("+91 9123456789");
+    expect(rawRes.body.data.phone).toBe("+919123456789");
 
     const badRes = await request(app)
       .patch("/api/v1/users/me")
