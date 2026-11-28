@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   FileText,
@@ -15,7 +15,7 @@ import {
   Circle,
   RefreshCw,
 } from "lucide-react";
-import { api } from "../../lib/apiClient";
+import { api, axiosInstance } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
@@ -85,17 +85,28 @@ export function PacketViewer({ caseId }: { caseId: string }) {
     setTimeout(() => setCopiedHash(null), 2000);
   };
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   const handlePreview = async (version: number) => {
     setPacketError(null);
     setLoadingPreview(true);
     try {
-      const res = await api.get<{ downloadUrl: string }>(
-        `/cases/${caseId}/packets/${version}/download`
-      );
-      if (res.data?.downloadUrl) {
-        setPreviewUrl(res.data.downloadUrl);
-        setPreviewVersion(version);
+      const response = await axiosInstance.get(`/cases/${caseId}/packets/${version}/file`, {
+        responseType: "blob",
+      });
+      const blob = new Blob([response.data], { type: "application/pdf" });
+      if (previewUrl && previewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(previewUrl);
       }
+      const objectUrl = URL.createObjectURL(blob);
+      setPreviewUrl(objectUrl);
+      setPreviewVersion(version);
     } catch (err: any) {
       setPacketError(err?.message || "Failed to load PDF preview");
     } finally {
@@ -107,12 +118,18 @@ export function PacketViewer({ caseId }: { caseId: string }) {
     setPacketError(null);
     setDownloadingVersion(version);
     try {
-      const res = await api.get<{ downloadUrl: string }>(
-        `/cases/${caseId}/packets/${version}/download`
-      );
-      if (res.data?.downloadUrl) {
-        window.open(res.data.downloadUrl, "_blank");
-      }
+      const response = await axiosInstance.get(`/cases/${caseId}/packets/${version}/file`, {
+        responseType: "blob",
+      });
+      const blob = new Blob([response.data], { type: "application/pdf" });
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = `NyayaPacket_v${version}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (err: any) {
       setPacketError(err?.message || "Failed to download court packet");
     } finally {

@@ -5,7 +5,7 @@ import { sendError, sendSuccess } from "../utils/response.js";
 import { prisma } from "../lib/prisma.js";
 import { generateCasePacket } from "../services/pdf/packetService.js";
 import { pdfQueue } from "../queues/pdfQueue.js";
-import { generatePresignedDownloadUrl } from "../services/storage/s3Client.js";
+import { generatePresignedDownloadUrl, getObjectBuffer } from "../services/storage/s3Client.js";
 
 export const packetsRouter = Router({ mergeParams: true });
 
@@ -157,6 +157,55 @@ packetsRouter.get("/:version/download", async (req, res) => {
       downloadUrl,
       expiresInSeconds: 900,
     });
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * GET /api/v1/cases/:caseId/packets/:version/file
+ * Stream PDF packet binary directly with inline Content-Type for reliable browser preview
+ */
+packetsRouter.get("/:version/file", async (req, res) => {
+  const params = req.params as Record<string, string>;
+  const caseId = (params["caseId"] || params["id"]) as string;
+  const version = parseInt(params["version"] as string, 10);
+  const user = req.user;
+
+  if (!user) {
+    return sendError(res, "UNAUTHORIZED", "Authentication required", 401);
+  }
+  if (isNaN(version)) {
+    return sendError(res, "INVALID_VERSION", "Packet version must be an integer", 400);
+  }
+
+  const access = await canAccessCase({
+    user,
+    caseId,
+    scope: "DOWNLOAD_EVIDENCE",
+  });
+
+  if (!access.allowed) {
+    return sendError(res, access.code || "FORBIDDEN", access.reason || "Access denied", access.statusCode || 403);
+  }
+
+  try {
+    const packet = await prisma.packetGeneration.findUnique({
+      where: { caseId_version: { caseId, version } },
+    });
+    if (!packet) {
+      return sendError(res, "PACKET_NOT_FOUND", `Case packet version ${version} not found`, 404);
+    }
+
+    const fileData = await getObjectBuffer(packet.storageKey);
+    if (!fileData) {
+      return sendError(res, "FILE_NOT_FOUND", "PDF file could not be retrieved from storage", 404);
+    }
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="NyayaPacket_v${version}.pdf"`);
+    res.setHeader("Content-Length", fileData.buffer.length.toString());
+    return res.send(fileData.buffer);
   } catch (err: any) {
     return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
   }
