@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
   MapPin,
@@ -14,9 +14,11 @@ import {
   Scale,
   Video,
   UserCheck,
+  AlertCircle,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { Input } from "../../components/ui/Input";
+import { Textarea } from "../../components/ui/Textarea";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Card, CardContent } from "../../components/ui/Card";
@@ -66,12 +68,65 @@ const COMMON_PRACTICE_AREAS = [
 const POPULAR_CITIES = ["All Cities", "New Delhi", "Mumbai", "Bengaluru", "Chennai", "Kolkata", "Hyderabad", "Pune"];
 
 export function LawyerDirectoryPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [selectedCity, setSelectedCity] = useState("All Cities");
   const [selectedPracticeArea, setSelectedPracticeArea] = useState("All");
   const [onlineOnly, setOnlineOnly] = useState(false);
+  const [minExperience, setMinExperience] = useState(0);
   const [activeLawyer, setActiveLawyer] = useState<LawyerPublicProfile | null>(null);
+
+  // Inline booking state inside modal
+  const [showBookingForm, setShowBookingForm] = useState(false);
+  const [selectedCaseId, setSelectedCaseId] = useState("");
+  const [consultMode, setConsultMode] = useState<"ONLINE" | "IN_PERSON">("ONLINE");
+  const [preferredAt, setPreferredAt] = useState("");
+  const [citizenMessage, setCitizenMessage] = useState("");
+  const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+
+  // Fetch citizen's cases when authenticated as CITIZEN
+  const { data: myCases } = useQuery<Array<{ id: string; caseNumber: string; title: string }>>({
+    queryKey: ["directory-citizen-cases"],
+    queryFn: async () => {
+      const res = await api.get<Array<{ id: string; caseNumber: string; title: string }>>("/cases?limit=50");
+      return res.data || [];
+    },
+    enabled: isAuthenticated && user?.role === "CITIZEN",
+  });
+
+  const bookConsultMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeLawyer) throw new Error("No advocate selected");
+      setBookingError(null);
+      const res = await api.post("/consultations", {
+        lawyerProfileId: activeLawyer.id,
+        caseId: selectedCaseId || undefined,
+        mode: consultMode,
+        preferredAt: preferredAt || undefined,
+        citizenMessage: citizenMessage.trim() || undefined,
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      setBookingSuccess(true);
+      setShowBookingForm(false);
+      setCitizenMessage("");
+    },
+    onError: (err: any) => {
+      setBookingError(err?.message || "Failed to send consultation request.");
+    },
+  });
+
+  const openLawyerModal = (lawyer: LawyerPublicProfile) => {
+    setActiveLawyer(lawyer);
+    setShowBookingForm(false);
+    setBookingSuccess(false);
+    setBookingError(null);
+    setConsultMode(lawyer.consultationOnline ? "ONLINE" : "IN_PERSON");
+    setSelectedCaseId("");
+  };
 
   const queryParams = new URLSearchParams();
   if (search.trim()) queryParams.set("search", search.trim());
@@ -89,6 +144,7 @@ export function LawyerDirectoryPage() {
 
   const lawyers = (data || []).filter((l) => {
     if (onlineOnly && !l.consultationOnline) return false;
+    if (minExperience > 0 && l.experienceYears < minExperience) return false;
     return true;
   });
 
@@ -97,6 +153,7 @@ export function LawyerDirectoryPage() {
     setSelectedCity("All Cities");
     setSelectedPracticeArea("All");
     setOnlineOnly(false);
+    setMinExperience(0);
   };
 
   return (
@@ -353,7 +410,7 @@ export function LawyerDirectoryPage() {
                   variant="outline"
                   size="sm"
                   className="w-full text-xs font-semibold"
-                  onClick={() => setActiveLawyer(lawyer)}
+                  onClick={() => openLawyerModal(lawyer)}
                 >
                   View Full Profile & Consultation
                 </Button>
@@ -448,25 +505,142 @@ export function LawyerDirectoryPage() {
               </p>
             </div>
 
-            {/* Action Buttons */}
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-              <Button variant="ghost" size="sm" onClick={() => setActiveLawyer(null)}>
-                Close
-              </Button>
-              {isAuthenticated ? (
-                <Link to={`/dashboard/cases/new?preferredLawyerId=${activeLawyer.id}`}>
-                  <Button variant="default" size="sm" className="gap-2">
-                    <Calendar className="w-4 h-4" /> Share Case & Book Consultation
+            {/* Inline Consultation Booking Form */}
+            {bookingSuccess ? (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
+                  <CheckCircle2 className="w-4 h-4" /> Consultation Request Sent!
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Advocate {activeLawyer.user.fullName} has been notified. You can track the response or issue a scoped case access grant inside your case workspace.
+                </p>
+                <div className="flex items-center gap-2">
+                  {selectedCaseId ? (
+                    <Button size="sm" onClick={() => navigate(`/dashboard/cases/${selectedCaseId}?tab=advocates`)}>
+                      View in Case Workspace
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => navigate("/dashboard")}>
+                      Go to Dashboard
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setActiveLawyer(null)}>
+                    Close
                   </Button>
-                </Link>
-              ) : (
-                <Link to="/login">
-                  <Button variant="default" size="sm" className="gap-2">
-                    Sign In to Schedule Consultation
+                </div>
+              </div>
+            ) : showBookingForm ? (
+              <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                    Schedule Consultation with {activeLawyer.user.fullName}
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowBookingForm(false)}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                {bookingError && (
+                  <div className="p-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{bookingError}</span>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Link Existing Case Matter (Optional)</label>
+                  <select
+                    className="w-full h-9 px-3 rounded-lg border border-input bg-background text-foreground text-xs"
+                    value={selectedCaseId}
+                    onChange={(e) => setSelectedCaseId(e.target.value)}
+                  >
+                    <option value="">-- General Advisory (No Case Linked) --</option>
+                    {(myCases || []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.caseNumber} — {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground">Mode</label>
+                    <select
+                      className="w-full h-9 px-3 rounded-lg border border-input bg-background text-foreground text-xs"
+                      value={consultMode}
+                      onChange={(e) => setConsultMode(e.target.value as "ONLINE" | "IN_PERSON")}
+                    >
+                      {activeLawyer.consultationOnline && <option value="ONLINE">Online Video Call</option>}
+                      {activeLawyer.consultationInPerson && <option value="IN_PERSON">In-Person Chambers</option>}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground">Preferred Date & Time</label>
+                    <Input
+                      type="datetime-local"
+                      className="h-9 text-xs"
+                      value={preferredAt}
+                      onChange={(e) => setPreferredAt(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Brief Context / Questions</label>
+                  <Textarea
+                    rows={2}
+                    placeholder="Briefly summarize what legal advice you need..."
+                    className="text-xs"
+                    value={citizenMessage}
+                    onChange={(e) => setCitizenMessage(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    onClick={() => bookConsultMutation.mutate()}
+                    isLoading={bookConsultMutation.isPending}
+                    className="gap-1.5 font-bold"
+                  >
+                    <Calendar className="w-3.5 h-3.5" /> Send Consultation Request
                   </Button>
-                </Link>
-              )}
-            </div>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-border flex-wrap">
+                <Button variant="ghost" size="sm" onClick={() => setActiveLawyer(null)}>
+                  Close
+                </Button>
+                {isAuthenticated && user?.role === "CITIZEN" ? (
+                  <>
+                    <Link to="/dashboard/cases/new">
+                      <Button variant="outline" size="sm">
+                        Create New Case First
+                      </Button>
+                    </Link>
+                    <Button variant="default" size="sm" className="gap-2" onClick={() => setShowBookingForm(true)}>
+                      <Calendar className="w-4 h-4" /> Book Consultation
+                    </Button>
+                  </>
+                ) : isAuthenticated ? (
+                  <Button variant="outline" size="sm" disabled>
+                    Citizen Account Required to Book
+                  </Button>
+                ) : (
+                  <Link to="/login">
+                    <Button variant="default" size="sm" className="gap-2">
+                      Sign In to Schedule Consultation
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>

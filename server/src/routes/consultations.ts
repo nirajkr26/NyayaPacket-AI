@@ -166,3 +166,42 @@ const respondToConsultationHandler = async (req: any, res: any) => {
 
 consultationsRouter.patch("/:id/respond", respondToConsultationHandler);
 consultationsRouter.patch("/:id", respondToConsultationHandler);
+
+/**
+ * PATCH /api/v1/consultations/:id/cancel
+ * Citizen cancels their own pending/reschedule-requested consultation
+ */
+consultationsRouter.patch("/:id/cancel", async (req, res) => {
+  const user = req.user!;
+  const consultationId = req.params["id"] as string;
+
+  try {
+    const existing = await prisma.consultationRequest.findUnique({
+      where: { id: consultationId },
+    });
+
+    if (!existing) {
+      return sendError(res, "NOT_FOUND", "Consultation request not found", 404);
+    }
+
+    if (existing.citizenId !== user.id && user.role !== "ADMIN") {
+      return sendError(res, "FORBIDDEN", "Only the requesting citizen may cancel this consultation", 403);
+    }
+
+    if (
+      existing.status !== ConsultationStatus.PENDING &&
+      existing.status !== ConsultationStatus.RESCHEDULE_REQUESTED
+    ) {
+      return sendError(res, "INVALID_STATUS", "Only pending or rescheduled consultations can be cancelled", 400);
+    }
+
+    const updated = await prisma.consultationRequest.update({
+      where: { id: consultationId },
+      data: { status: ConsultationStatus.CANCELLED },
+    });
+
+    return sendSuccess(res, updated, "Consultation request cancelled");
+  } catch (err: any) {
+    return sendError(res, "CONSULTATION_CANCEL_FAILED", err.message, 500);
+  }
+});

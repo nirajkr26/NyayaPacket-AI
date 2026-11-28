@@ -73,6 +73,7 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
 
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [showConsultModal, setShowConsultModal] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Grant Form State
   const [grantLawyerId, setGrantLawyerId] = useState("");
@@ -120,6 +121,7 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
   // Create Grant Mutation
   const createGrantMutation = useMutation({
     mutationFn: async () => {
+      setActionError(null);
       const res = await api.post(`/cases/${caseId}/grants`, {
         lawyerProfileId: grantLawyerId,
         canViewSummary,
@@ -133,23 +135,33 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
       setShowGrantModal(false);
       setGrantLawyerId("");
       refetchGrants();
+      queryClient.invalidateQueries({ queryKey: ["case-details", caseId] });
+    },
+    onError: (err: any) => {
+      setActionError(err?.message || "Failed to issue access grant");
     },
   });
 
   // Revoke Grant Mutation
   const revokeGrantMutation = useMutation({
     mutationFn: async (grantId: string) => {
+      setActionError(null);
       const res = await api.delete(`/cases/${caseId}/grants/${grantId}`);
       return res.data;
     },
     onSuccess: () => {
       refetchGrants();
+      queryClient.invalidateQueries({ queryKey: ["case-details", caseId] });
+    },
+    onError: (err: any) => {
+      setActionError(err?.message || "Failed to revoke access grant");
     },
   });
 
   // Request Consultation Mutation
   const requestConsultMutation = useMutation({
     mutationFn: async () => {
+      setActionError(null);
       const res = await api.post("/consultations", {
         lawyerProfileId: consultLawyerId,
         caseId,
@@ -165,10 +177,35 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
       setConsultMessage("");
       refetchConsults();
     },
+    onError: (err: any) => {
+      setActionError(err?.message || "Failed to request consultation");
+    },
+  });
+
+  // Cancel Consultation Mutation
+  const cancelConsultMutation = useMutation({
+    mutationFn: async (consultationId: string) => {
+      setActionError(null);
+      const res = await api.patch(`/consultations/${consultationId}/cancel`);
+      return res.data;
+    },
+    onSuccess: () => {
+      refetchConsults();
+    },
+    onError: (err: any) => {
+      setActionError(err?.message || "Failed to cancel consultation");
+    },
   });
 
   return (
     <div className="space-y-8">
+      {actionError && (
+        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+
       {/* SECTION 1: SCOPED ACCESS GRANTS */}
       <Card className="glass-card border-border">
         <CardHeader className="pb-4">
@@ -332,7 +369,7 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                       </Badge>
                     </div>
 
-                    <div>
+                    <div className="flex items-center gap-2">
                       {c.status === "ACCEPTED" ? (
                         <Badge variant="success" className="text-[10px]">
                           <CheckCircle2 className="w-3 h-3 mr-1" /> Accepted
@@ -341,10 +378,30 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                         <Badge variant="destructive" className="text-[10px]">
                           <XCircle className="w-3 h-3 mr-1" /> Declined
                         </Badge>
+                      ) : c.status === "RESCHEDULE_REQUESTED" ? (
+                        <Badge variant="warning" className="text-[10px]">
+                          <Clock className="w-3 h-3 mr-1" /> Reschedule Proposed
+                        </Badge>
+                      ) : (c.status as string) === "CANCELLED" ? (
+                        <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                          Cancelled
+                        </Badge>
                       ) : (
                         <Badge variant="accent" className="text-[10px]">
                           <Clock className="w-3 h-3 mr-1" /> Awaiting Advocate Response
                         </Badge>
+                      )}
+
+                      {(c.status === "PENDING" || c.status === "RESCHEDULE_REQUESTED") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-[11px] text-destructive hover:bg-destructive/10"
+                          onClick={() => cancelConsultMutation.mutate(c.id)}
+                          isLoading={cancelConsultMutation.isPending}
+                        >
+                          Cancel
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -355,12 +412,32 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                     </p>
                   )}
 
+                  {c.lawyerResponse && (
+                    <div className="text-xs text-foreground bg-primary/5 border border-primary/15 p-2.5 rounded-lg">
+                      <span className="font-semibold">Advocate Note: </span>
+                      {c.lawyerResponse}
+                    </div>
+                  )}
+
                   {c.status === "ACCEPTED" && (
-                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-1.5">
-                      <span className="font-bold text-foreground flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        Session Confirmed
-                      </span>
+                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-foreground flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          Session Confirmed
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-[11px] gap-1"
+                          onClick={() => {
+                            setGrantLawyerId(c.lawyerProfileId);
+                            setShowGrantModal(true);
+                          }}
+                        >
+                          <KeyRound className="w-3 h-3" /> Grant Case Access
+                        </Button>
+                      </div>
                       {c.scheduledAt && (
                         <p className="text-muted-foreground">
                           Scheduled Time: <strong className="text-foreground">{formatDateTime(c.scheduledAt)}</strong>
