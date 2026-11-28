@@ -6,7 +6,6 @@ import {
   Trash2,
   User as UserIcon,
   Mail,
-  Phone,
   ShieldCheck,
   Briefcase,
   CheckCircle2,
@@ -29,12 +28,19 @@ interface PracticeArea {
   slug: string;
 }
 
+function extractIndianDigits(raw?: string | null): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  const withoutPrefix = trimmed.startsWith("+91") ? trimmed.slice(3) : trimmed;
+  return withoutPrefix.replace(/\D/g, "").slice(0, 10);
+}
+
 export function ProfileSettingsPage() {
   const { user, refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState(user?.fullName || "");
-  const [phone, setPhone] = useState(user?.phone || "");
+  const [phoneDigits, setPhoneDigits] = useState(() => extractIndianDigits(user?.phone));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -52,7 +58,7 @@ export function ProfileSettingsPage() {
   useEffect(() => {
     if (user) {
       setFullName(user.fullName || "");
-      setPhone(user.phone || "");
+      setPhoneDigits(extractIndianDigits(user.phone));
     }
   }, [user]);
 
@@ -144,10 +150,13 @@ export function ProfileSettingsPage() {
   const savePersonalMutation = useMutation({
     mutationFn: async () => {
       setErrorMsg(null);
+      if (phoneDigits.length > 0 && phoneDigits.length !== 10) {
+        throw new Error("Phone number must be exactly 10 digits.");
+      }
       return (
         await api.patch("/users/me", {
           fullName: fullName.trim(),
-          phone: phone.trim(),
+          phone: phoneDigits.length === 10 ? `+91 ${phoneDigits}` : "",
         })
       ).data;
     },
@@ -340,12 +349,21 @@ export function ProfileSettingsPage() {
                 placeholder="Enter your full legal name"
               />
               <Input
-                label="Phone Number"
-                leftIcon={<Phone />}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 9876543210"
-                hint="10–15 digits (optional)"
+                label="Phone Number (India +91)"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                leftIcon={<span className="text-xs font-bold text-foreground not-italic">+91</span>}
+                className="pl-11 tabular-nums"
+                value={phoneDigits}
+                onChange={(e) => setPhoneDigits(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                placeholder="9876543210"
+                error={
+                  phoneDigits.length > 0 && phoneDigits.length !== 10
+                    ? "Enter exactly 10 digits"
+                    : undefined
+                }
+                hint="10-digit Indian mobile number with +91 prefix"
               />
             </div>
 

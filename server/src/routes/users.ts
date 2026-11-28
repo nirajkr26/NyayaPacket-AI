@@ -18,12 +18,26 @@ const ALLOWED_AVATAR_TYPES: Record<string, string> = {
   "image/webp": "webp",
 };
 
+function normalizeIndianPhone(raw: string | null | undefined): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withoutPrefix = trimmed.startsWith("+91") ? trimmed.slice(3) : trimmed;
+  const digits = withoutPrefix.replace(/\D/g, "");
+  return `+91 ${digits}`;
+}
+
 const updateUserSchema = z.object({
   fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100).optional(),
   phone: z
     .union([
       z.literal(""),
-      z.string().trim().regex(/^[+0-9\s-]{10,15}$/, "Invalid phone number format"),
+      z.string().trim().refine((val) => {
+        const withoutPrefix = val.startsWith("+91") ? val.slice(3) : val;
+        const digits = withoutPrefix.replace(/\D/g, "");
+        return /^\d{10}$/.test(digits);
+      }, "Phone number must be exactly 10 digits (with +91 Indian prefix)"),
     ])
     .optional()
     .nullable(),
@@ -67,7 +81,7 @@ usersRouter.patch("/me", authenticate, async (req: Request, res: Response, next:
 
     const dataToUpdate: Record<string, any> = {};
     if (fullName !== undefined) dataToUpdate.fullName = fullName;
-    if (phone !== undefined) dataToUpdate.phone = phone === "" ? null : phone;
+    if (phone !== undefined) dataToUpdate.phone = normalizeIndianPhone(phone);
     if (profileImage !== undefined) dataToUpdate.profileImage = profileImage;
 
     const updatedUser = await prisma.user.update({

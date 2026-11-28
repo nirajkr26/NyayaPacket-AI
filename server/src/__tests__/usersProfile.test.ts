@@ -64,6 +64,20 @@ describe("User Profile & Avatar Management", () => {
     expect(meRes.status).toBe(200);
     expect(meRes.body.data.fullName).toBe("Updated Citizen Name");
     expect(meRes.body.data.phone).toBe("+91 9876543210");
+
+    // Raw 10-digit phone auto-prefixes +91; 9-digit phone is rejected
+    const rawRes = await request(app)
+      .patch("/api/v1/users/me")
+      .set("Authorization", `Bearer ${citizenToken}`)
+      .send({ phone: "9123456789" });
+    expect(rawRes.status).toBe(200);
+    expect(rawRes.body.data.phone).toBe("+91 9123456789");
+
+    const badRes = await request(app)
+      .patch("/api/v1/users/me")
+      .set("Authorization", `Bearer ${citizenToken}`)
+      .send({ phone: "123456789" });
+    expect(badRes.status).toBe(422);
   });
 
   it("POST /api/v1/users/me/avatar uploads avatar image and DELETE removes it", async () => {

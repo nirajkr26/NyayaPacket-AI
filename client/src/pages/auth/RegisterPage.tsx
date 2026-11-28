@@ -106,12 +106,17 @@ export function RegisterPage() {
       return;
     }
 
+    if (phone.length > 0 && phone.length !== 10) {
+      setError("Phone number must be exactly 10 digits.");
+      return;
+    }
+
     try {
       await loginWithCustomUser({
         role: selectedRole,
         name: fullName.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim() || undefined,
+        phone: phone.length === 10 ? `+91 ${phone}` : undefined,
         barCouncilNumber: barCouncilNumber.trim() || undefined,
         stateBarCouncil: selectedRole === "LAWYER" ? stateBarCouncil : undefined,
         enrollmentYear: selectedRole === "LAWYER" ? parseInt(enrollmentYear, 10) : undefined,
@@ -228,11 +233,16 @@ export function RegisterPage() {
                 required
               />
               <Input
-                label="Phone (Optional)"
+                label="Phone (Optional, India +91)"
                 type="tel"
-                placeholder="+91 98765 43210"
+                inputMode="numeric"
+                maxLength={10}
+                leftIcon={<span className="text-xs font-bold text-foreground not-italic">+91</span>}
+                className="pl-11 tabular-nums"
+                placeholder="9876543210"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                error={phone.length > 0 && phone.length !== 10 ? "Enter exactly 10 digits" : undefined}
               />
             </div>
 
