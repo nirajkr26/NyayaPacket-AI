@@ -24,6 +24,27 @@ const CASE_CATEGORIES = [
       "Consumer protection disputes regarding defective products, deficiency in services, misleading claims, or denial of refunds/warranties.",
     isActive: true,
   },
+  {
+    name: "Cyber Fraud & Digital Scams",
+    slug: "cyber-fraud-disputes",
+    description:
+      "Unauthorized UPI/card transactions, phishing scams, identity theft, online impersonation, and IT Act / BNS cyber grievance documentation.",
+    isActive: true,
+  },
+  {
+    name: "Financial & Cheque Bounce (Sec 138)",
+    slug: "financial-cheque-bounce",
+    description:
+      "Dishonoured cheques under Section 138 NI Act, unpaid personal/business loans, recovery of money, and promissory note defaults.",
+    isActive: true,
+  },
+  {
+    name: "Family & Matrimonial Disputes",
+    slug: "family-matrimonial-disputes",
+    description:
+      "Maintenance claims under BNSS Sec 144, mutual consent divorce documentation, child custody, and domestic protection records.",
+    isActive: true,
+  },
 ];
 
 const PRACTICE_AREAS = [
@@ -46,6 +67,16 @@ const PRACTICE_AREAS = [
     name: "Civil Litigation",
     slug: "civil-litigation",
     description: "General civil recovery, breach of contract, and injunctive relief in civil courts.",
+  },
+  {
+    name: "Cyber Law & IT Act",
+    slug: "cyber-law",
+    description: "Cyber fraud recovery, bank account freeze representations, and digital evidence matters.",
+  },
+  {
+    name: "Family & Matrimonial Law",
+    slug: "family-law",
+    description: "Maintenance, custody, and matrimonial dispute resolution.",
   },
 ];
 
