@@ -67,7 +67,8 @@ export function AdminLawyerVerificationPage() {
     blobUrl: string;
     mimeType: string;
   } | null>(null);
-  const [loadingDoc, setLoadingDoc] = useState(false);
+  const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
+  const [processingLawyerId, setProcessingLawyerId] = useState<string | null>(null);
 
   const { data: lawyers, isLoading, refetch } = useQuery<LawyerRecord[]>({
     queryKey: ["admin-lawyers", statusFilter],
@@ -89,6 +90,7 @@ export function AdminLawyerVerificationPage() {
       notes?: string;
     }) => {
       setActionError(null);
+      setProcessingLawyerId(lawyerId);
       const res = await api.patch(`/admin/lawyers/${lawyerId}/verification`, {
         status,
         notes,
@@ -96,12 +98,14 @@ export function AdminLawyerVerificationPage() {
       return res.data;
     },
     onSuccess: () => {
+      setProcessingLawyerId(null);
       setRejectingLawyer(null);
       setRejectionNotes("");
       refetch();
       queryClient.invalidateQueries({ queryKey: ["admin-metrics"] });
     },
     onError: (err: any) => {
+      setProcessingLawyerId(null);
       setActionError(err?.message || "Failed to update advocate verification status");
     },
   });
@@ -111,7 +115,7 @@ export function AdminLawyerVerificationPage() {
     doc: { id: string; originalName: string; documentType: string }
   ) => {
     setActionError(null);
-    setLoadingDoc(true);
+    setLoadingDocId(doc.id);
     try {
       const response = await axiosInstance.get(`/admin/lawyers/${lawyer.id}/documents/${doc.id}/file`, {
         responseType: "blob",
@@ -131,7 +135,7 @@ export function AdminLawyerVerificationPage() {
         err?.message || "Unable to load document binary. The advocate may need to re-upload this certificate."
       );
     } finally {
-      setLoadingDoc(false);
+      setLoadingDocId(null);
     }
   };
 
@@ -310,13 +314,13 @@ export function AdminLawyerVerificationPage() {
                         <button
                           key={doc.id}
                           type="button"
-                          disabled={loadingDoc}
+                          disabled={loadingDocId === doc.id}
                           onClick={() => handleOpenDocument(lawyer, doc)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:border-primary text-xs font-medium transition-colors"
                         >
                           <FileText className="w-3.5 h-3.5 text-primary" />
                           <span>{doc.originalName}</span>
-                          {loadingDoc ? (
+                          {loadingDocId === doc.id ? (
                             <RefreshCw className="w-3 h-3 animate-spin text-muted-foreground" />
                           ) : (
                             <Eye className="w-3 h-3 text-muted-foreground" />
@@ -346,7 +350,8 @@ export function AdminLawyerVerificationPage() {
                       size="sm"
                       className="text-xs font-bold gap-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                       onClick={() => decisionMutation.mutate({ lawyerId: lawyer.id, status: "APPROVED" })}
-                      isLoading={decisionMutation.isPending}
+                      isLoading={decisionMutation.isPending && processingLawyerId === lawyer.id}
+                      disabled={decisionMutation.isPending}
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> Approve & Certify Advocate
                     </Button>
