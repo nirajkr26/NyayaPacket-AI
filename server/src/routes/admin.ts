@@ -149,6 +149,7 @@ adminRouter.get("/users", async (req, res) => {
           email: true,
           fullName: true,
           phone: true,
+          profileImage: true,
           role: true,
           isActive: true,
           createdAt: true,
@@ -173,6 +174,91 @@ adminRouter.get("/users", async (req, res) => {
       total,
       totalPages: Math.ceil(total / limit),
     });
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * GET /api/v1/admin/users/:id
+ * Detailed user profile & metadata view for Admin (privacy-safe: no citizen evidence/statements)
+ */
+adminRouter.get("/users/:id", async (req, res) => {
+  try {
+    const id = req.params.id as string;
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        authUserId: true,
+        email: true,
+        fullName: true,
+        phone: true,
+        profileImage: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+        updatedAt: true,
+        lawyerProfile: {
+          select: {
+            id: true,
+            barCouncilNumber: true,
+            stateBarCouncil: true,
+            enrollmentYear: true,
+            experienceYears: true,
+            city: true,
+            state: true,
+            bio: true,
+            languages: true,
+            verificationStatus: true,
+            isListed: true,
+            isAvailable: true,
+            consultationOnline: true,
+            consultationInPerson: true,
+            practiceAreas: {
+              include: { practiceArea: true },
+            },
+          },
+        },
+        cases: {
+          select: {
+            id: true,
+            caseNumber: true,
+            title: true,
+            status: true,
+            priority: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 8,
+        },
+        auditLogs: {
+          select: {
+            id: true,
+            action: true,
+            resourceType: true,
+            resourceId: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: "desc" },
+          take: 8,
+        },
+        _count: {
+          select: {
+            cases: true,
+            consultationRequests: true,
+            grantsCreated: true,
+            auditLogs: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      return sendError(res, "NOT_FOUND", "User account not found", 404);
+    }
+
+    return sendSuccess(res, user, "User profile retrieved");
   } catch (err: any) {
     return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
   }
