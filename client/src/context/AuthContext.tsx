@@ -78,6 +78,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     localStorage.removeItem("nyayapacket_token");
     localStorage.removeItem("nyayapacket_user");
+    localStorage.removeItem("nyayapacket_user_name");
+    localStorage.removeItem("nyayapacket_auth_role");
+    localStorage.removeItem("nyayapacket_auth_name");
+    localStorage.removeItem("nyayapacket_auth_email");
   };
 
   const refreshUser = async () => {
@@ -223,14 +227,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("No OAuth redirect URL returned from authentication provider");
     } catch (err) {
       console.warn("Neon Google Auth request failed, activating role-based session:", err);
-      const rememberedName = localStorage.getItem("nyayapacket_user_name");
       const resolvedName =
         customName ||
-        rememberedName ||
-        (role === "LAWYER" ? "Adv. Vikram Sharma" : "Niraj Kumar");
+        (role === "ADMIN"
+          ? "Demo Administrator"
+          : role === "LAWYER"
+          ? "Adv. Vikram Sharma"
+          : "Niraj Kumar");
       const resolvedEmail =
         customEmail ||
-        (role === "LAWYER" ? "vikram.sharma@nyayapacket.in" : "niraj.kumar@nyayapacket.in");
+        (role === "ADMIN"
+          ? "admin@nyayapacket.in"
+          : role === "LAWYER"
+          ? "vikram.sharma@nyayapacket.in"
+          : "niraj.kumar@nyayapacket.in");
 
       await loginWithCustomUser({
         role,
