@@ -61,9 +61,10 @@ export async function runCaseAnalysis(caseId: string, _triggeredById?: string) {
 Your job is to objectively analyze the citizen's case, synthesize claims under Indian law, and extract a strictly factual, chronological timeline.
 Rules:
 1. Ground every legal claim in the facts provided in the statements and evidence documents.
-2. Always cite the exact source IDs (Statement ID or Evidence ID) supporting each claim or timeline event.
-3. If information is missing or contradictory, explicitly flag it in missingInformation or weaknesses.
-4. Do NOT hallucinate legal facts or non-existent document IDs.`;
+2. Identify applicable Indian statutes with specific sections (e.g. Consumer Protection Act 2019, Negotiable Instruments Act 1881, Transfer of Property Act 1882, Bharatiya Nyaya Sanhita 2023).
+3. Always cite the exact source IDs (Statement ID or Evidence ID) supporting each claim or timeline event.
+4. If information is missing or contradictory, explicitly flag it in missingInformation or weaknesses.
+5. Do NOT hallucinate legal facts or non-existent document IDs.`;
 
   const analysisPrompt = `CASE DETAILS:
 Title: ${caseRecord.title}
@@ -87,6 +88,7 @@ Return a JSON object with the following fields:
 - strengths: array of strings
 - weaknesses: array of strings
 - missingInformation: array of strings
+- statutoryProvisions: array of { act: string, section: string, applicabilityNote?: string }
 - sourceCitations: array of { sourceId: string, sourceType: "EVIDENCE" | "STATEMENT", note?: string }
 Ground every citation strictly in the Statement IDs or Evidence IDs provided above.`;
 

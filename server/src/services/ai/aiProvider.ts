@@ -9,6 +9,13 @@ export const CaseSummarySchema = z.object({
   strengths: z.array(z.string()).default([]).describe("Legal and factual strengths based on substantiated evidence"),
   weaknesses: z.array(z.string()).default([]).describe("Potential legal vulnerabilities, limitation issues, or gaps"),
   missingInformation: z.array(z.string()).default([]).describe("Crucial missing documents, dates, or witnesses needed for court readiness"),
+  statutoryProvisions: z.array(
+    z.object({
+      act: z.string().describe("Name of the Indian statute (e.g. Consumer Protection Act 2019, Negotiable Instruments Act 1881, Bharatiya Nagarik Suraksha Sanhita 2023)"),
+      section: z.string().describe("Relevant section numbers (e.g. Section 35, Section 138)"),
+      applicabilityNote: z.string().optional().describe("Brief note explaining how this provision applies to the facts"),
+    })
+  ).default([]).describe("Applicable Indian legal statutes and sections"),
   sourceCitations: z.array(
     z.object({
       sourceId: z.string(),
