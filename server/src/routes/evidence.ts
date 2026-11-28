@@ -334,3 +334,99 @@ evidenceRouter.post("/:evidenceId/reprocess", async (req: Request, res: Response
     next(err);
   }
 });
+
+const updateEvidenceSchema = z.object({
+  description: z.string().max(1000).nullable().optional(),
+});
+
+/**
+ * PATCH /api/v1/cases/:caseId/evidence/:evidenceId
+ * Update evidence description / label
+ */
+evidenceRouter.patch("/:evidenceId", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const caseId = req.params.caseId as string;
+    const evidenceId = req.params.evidenceId as string;
+
+    const access = await canAccessCase({
+      user: req.user!,
+      caseId,
+      scope: "VIEW_EVIDENCE",
+    });
+
+    if (!access.allowed || (access.caseData?.ownerId !== req.user!.id && req.user!.role !== "ADMIN")) {
+      throw new ForbiddenError("Only case owner may update evidence metadata", "CASE_ACCESS_DENIED");
+    }
+
+    const parseResult = updateEvidenceSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      throw new ValidationError("Invalid evidence update payload", parseResult.error.format());
+    }
+
+    const existing = await prisma.evidence.findFirst({
+      where: { id: evidenceId, caseId },
+    });
+
+    if (!existing) {
+      throw new NotFoundError("Evidence item not found");
+    }
+
+    const updated = await prisma.evidence.update({
+      where: { id: evidenceId },
+      data: {
+        description: parseResult.data.description?.trim() || null,
+      },
+    });
+
+    return sendSuccess(
+      res,
+      { ...updated, fileSize: updated.fileSize.toString() },
+      "Evidence metadata updated"
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/v1/cases/:caseId/evidence/:evidenceId
+ * Remove an evidence item from a case
+ */
+evidenceRouter.delete("/:evidenceId", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const caseId = req.params.caseId as string;
+    const evidenceId = req.params.evidenceId as string;
+
+    const access = await canAccessCase({
+      user: req.user!,
+      caseId,
+      scope: "VIEW_EVIDENCE",
+    });
+
+    if (!access.allowed || (access.caseData?.ownerId !== req.user!.id && req.user!.role !== "ADMIN")) {
+      throw new ForbiddenError("Only case owner may delete evidence", "CASE_ACCESS_DENIED");
+    }
+
+    const existing = await prisma.evidence.findFirst({
+      where: { id: evidenceId, caseId },
+    });
+
+    if (!existing) {
+      throw new NotFoundError("Evidence item not found");
+    }
+
+    await prisma.evidence.delete({ where: { id: evidenceId } });
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "EVIDENCE_DELETED",
+      resourceType: "EVIDENCE",
+      resourceId: evidenceId,
+      metadata: { caseId, originalName: existing.originalName },
+    });
+
+    return sendSuccess(res, { id: evidenceId, deleted: true }, "Evidence removed successfully");
+  } catch (err) {
+    next(err);
+  }
+});
