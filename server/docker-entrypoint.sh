@@ -7,6 +7,8 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
 fi
 
 if [ "${RUN_DEMO_SEED:-false}" = "true" ]; then
+  echo "🌱 Ensuring essential taxonomy (CaseCategory & PracticeArea)..."
+  bun run prisma/seed.ts
   echo "🌱 Checking initial demo accounts..."
   bun -e '
     import { PrismaClient } from "@prisma/client";
