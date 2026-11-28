@@ -78,6 +78,20 @@ describe("User Profile & Avatar Management", () => {
       .set("Authorization", `Bearer ${citizenToken}`)
       .send({ phone: "123456789" });
     expect(badRes.status).toBe(422);
+
+    // Name auto-capitalization & whitespace normalization; invalid characters rejected
+    const fmtRes = await request(app)
+      .patch("/api/v1/users/me")
+      .set("Authorization", `Bearer ${citizenToken}`)
+      .send({ fullName: "  niraj   gupta  " });
+    expect(fmtRes.status).toBe(200);
+    expect(fmtRes.body.data.fullName).toBe("Niraj Gupta");
+
+    const badNameRes = await request(app)
+      .patch("/api/v1/users/me")
+      .set("Authorization", `Bearer ${citizenToken}`)
+      .send({ fullName: "Niraj123" });
+    expect(badNameRes.status).toBe(422);
   });
 
   it("POST /api/v1/users/me/avatar uploads avatar image and DELETE removes it", async () => {

@@ -22,6 +22,7 @@ import { Input } from "../../components/ui/Input";
 import { Textarea } from "../../components/ui/Textarea";
 import { ImageCropDialog } from "../../components/ui/ImageCropDialog";
 import { INDIAN_STATES_UTS, INDIAN_STATE_CITIES } from "../../lib/indianLocations";
+import { capitalizeNameInput, formatPersonName, validatePersonName } from "../../lib/utils";
 
 interface PracticeArea {
   id: string;
@@ -61,7 +62,7 @@ export function ProfileSettingsPage() {
 
   useEffect(() => {
     if (user) {
-      setFullName(user.fullName || "");
+      setFullName(formatPersonName(user.fullName || ""));
       setPhoneDigits(extractIndianDigits(user.phone));
     }
   }, [user]);
@@ -159,12 +160,18 @@ export function ProfileSettingsPage() {
   const savePersonalMutation = useMutation({
     mutationFn: async () => {
       setErrorMsg(null);
+      const formattedName = formatPersonName(fullName);
+      const nameErr = validatePersonName(formattedName);
+      if (nameErr) {
+        throw new Error(nameErr);
+      }
       if (phoneDigits.length > 0 && phoneDigits.length !== 10) {
         throw new Error("Phone number must be exactly 10 digits.");
       }
+      setFullName(formattedName);
       return (
         await api.patch("/users/me", {
-          fullName: fullName.trim(),
+          fullName: formattedName,
           phone: phoneDigits.length === 10 ? `+91 ${phoneDigits}` : "",
         })
       ).data;
@@ -366,8 +373,11 @@ export function ProfileSettingsPage() {
                 required
                 leftIcon={<UserIcon />}
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => setFullName(capitalizeNameInput(e.target.value))}
+                onBlur={() => setFullName((prev) => formatPersonName(prev))}
                 placeholder="Enter your full legal name"
+                error={fullName.trim().length > 0 ? validatePersonName(fullName) : undefined}
+                hint="Auto-capitalized; letters, spaces, periods, hyphens, and apostrophes only"
               />
               <Input
                 label="Phone Number (India +91)"
@@ -408,7 +418,10 @@ export function ProfileSettingsPage() {
               <Button
                 type="submit"
                 leftIcon={<Save className="w-3.5 h-3.5" />}
-                disabled={fullName.trim().length < 2}
+                disabled={
+                  Boolean(validatePersonName(fullName)) ||
+                  (phoneDigits.length > 0 && phoneDigits.length !== 10)
+                }
                 isLoading={savePersonalMutation.isPending}
               >
                 Save Personal Details

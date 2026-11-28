@@ -13,6 +13,7 @@ import { useAuth, type UserRole } from "../../context/AuthContext";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
 import { Tabs, TabsList, TabsTrigger } from "../../components/ui/Tabs";
+import { capitalizeNameInput, formatPersonName, validatePersonName } from "../../lib/utils";
 
 function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -101,6 +102,13 @@ export function RegisterPage() {
       return;
     }
 
+    const formattedName = formatPersonName(fullName);
+    const nameErr = validatePersonName(formattedName);
+    if (nameErr) {
+      setError(nameErr);
+      return;
+    }
+
     if (selectedRole === "LAWYER" && !barCouncilNumber.trim()) {
       setError("Bar Council Number is required for legal practitioners.");
       return;
@@ -114,7 +122,7 @@ export function RegisterPage() {
     try {
       await loginWithCustomUser({
         role: selectedRole,
-        name: fullName.trim(),
+        name: formattedName,
         email: email.trim().toLowerCase(),
         phone: phone.length === 10 ? `+91 ${phone}` : undefined,
         barCouncilNumber: barCouncilNumber.trim() || undefined,
@@ -219,7 +227,9 @@ export function RegisterPage() {
               label="Full Name *"
               placeholder={selectedRole === "LAWYER" ? "Adv. Priya Nair" : "Niraj Kumar"}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => setFullName(capitalizeNameInput(e.target.value))}
+              onBlur={() => setFullName((prev) => formatPersonName(prev))}
+              error={fullName.trim().length > 0 ? validatePersonName(fullName) : undefined}
               required
             />
 

@@ -28,8 +28,32 @@ function normalizeIndianPhone(raw: string | null | undefined): string | null | u
   return `+91${digits}`;
 }
 
+function formatPersonName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map((word) =>
+      word.replace(/([^\s.-]+)/g, (part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    )
+    .join(" ");
+}
+
+const PERSON_NAME_REGEX = /^[\p{L}][\p{L}\s.'-]{1,99}$/u;
+
 const updateUserSchema = z.object({
-  fullName: z.string().trim().min(2, "Full name must be at least 2 characters").max(100).optional(),
+  fullName: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\s+/g, " "))
+    .refine((v) => v.length >= 2, "Full name must be at least 2 characters")
+    .refine((v) => v.length <= 100, "Full name cannot exceed 100 characters")
+    .refine(
+      (v) => PERSON_NAME_REGEX.test(v),
+      "Full name may only contain letters, spaces, periods, hyphens, and apostrophes"
+    )
+    .optional(),
   phone: z
     .union([
       z.literal(""),
@@ -80,7 +104,7 @@ usersRouter.patch("/me", authenticate, async (req: Request, res: Response, next:
     const currentUser = req.user!;
 
     const dataToUpdate: Record<string, any> = {};
-    if (fullName !== undefined) dataToUpdate.fullName = fullName;
+    if (fullName !== undefined) dataToUpdate.fullName = formatPersonName(fullName);
     if (phone !== undefined) dataToUpdate.phone = normalizeIndianPhone(phone);
     if (profileImage !== undefined) dataToUpdate.profileImage = profileImage;
 
