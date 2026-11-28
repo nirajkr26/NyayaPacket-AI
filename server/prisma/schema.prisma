@@ -591,15 +591,19 @@ model AccessGrant {
 // ---------------- LAWYER COLLABORATION ----------------
 
 model CaseComment {
-  id              String            @id @default(cuid())
-  caseId          String
-  authorId        String
-  lawyerProfileId String?
-  content         String            @db.Text
-  visibility      CommentVisibility @default(SHARED_WITH_CITIZEN)
+  id                 String            @id @default(cuid())
+  caseId             String
+  authorId           String
+  lawyerProfileId    String?
+  content            String            @db.Text
+  visibility         CommentVisibility @default(SHARED_WITH_CITIZEN)
+  attachmentKey      String?
+  attachmentName     String?
+  attachmentMimeType String?
+  attachmentSize     Int?
 
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 
   case            Case              @relation(fields: [caseId], references: [id], onDelete: Cascade)
   author          User              @relation("CommentAuthor", fields: [authorId], references: [id])

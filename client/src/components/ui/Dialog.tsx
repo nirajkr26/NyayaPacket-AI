@@ -27,6 +27,8 @@ export function Dialog({
   const titleId = useId();
   const descriptionId = useId();
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   useEffect(() => {
     if (!open) return;
@@ -37,7 +39,7 @@ export function Dialog({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -47,14 +49,14 @@ export function Dialog({
       document.body.style.overflow = prevOverflow;
       previousFocusRef.current?.focus?.();
     };
-  }, [open, onOpenChange]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <DialogContext.Provider
       value={{
-        onClose: () => onOpenChange(false),
+        onClose: () => onOpenChangeRef.current(false),
         titleId,
         descriptionId,
       }}

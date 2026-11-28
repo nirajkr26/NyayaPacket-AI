@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   MessageSquare,
@@ -9,8 +9,12 @@ import {
   Calendar,
   User,
   CheckCircle2,
+  Paperclip,
+  FileText,
+  Download,
+  X,
 } from "lucide-react";
-import { api } from "../../lib/apiClient";
+import { api, axiosInstance } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
@@ -18,12 +22,16 @@ import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
 import { Skeleton } from "../ui/Skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/Dialog";
-import { cn, formatDateTime, formatDate } from "../../lib/utils";
+import { cn, formatDateTime, formatDate, formatBytes } from "../../lib/utils";
 
 interface Comment {
   id: string;
   caseId: string;
   content: string;
+  attachmentKey?: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSize?: number | null;
   createdAt: string;
   author: {
     id: string;
@@ -39,6 +47,11 @@ interface ActionItem {
   description?: string | null;
   status: "TODO" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
   dueDate?: string | null;
+  createdBy?: {
+    id: string;
+    fullName: string;
+    role: string;
+  } | null;
   assignedTo?: {
     id: string;
     fullName: string;
@@ -49,6 +62,8 @@ interface ActionItem {
 export function CaseCollaboration({ caseId }: { caseId: string }) {
   const queryClient = useQueryClient();
   const [newComment, setNewComment] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showActionModal, setShowActionModal] = useState(false);
   const [actionTitle, setActionTitle] = useState("");
   const [actionDesc, setActionDesc] = useState("");
@@ -75,17 +90,44 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
   // Post Comment Mutation
   const postCommentMutation = useMutation({
     mutationFn: async () => {
+      let attachmentMeta: Record<string, any> = {};
+      if (selectedFile) {
+        const uploadRes = await axiosInstance.post(`/cases/${caseId}/comments/attachment`, selectedFile, {
+          headers: {
+            "Content-Type": selectedFile.type || "application/octet-stream",
+            "x-file-name": encodeURIComponent(selectedFile.name),
+          },
+        });
+        attachmentMeta = uploadRes.data?.data || {};
+      }
       const res = await api.post(`/cases/${caseId}/comments`, {
-        content: newComment.trim(),
+        content: newComment.trim() || (selectedFile ? `Shared file: ${selectedFile.name}` : ""),
         visibility: "SHARED_WITH_CITIZEN",
+        ...attachmentMeta,
       });
       return res.data;
     },
     onSuccess: () => {
       setNewComment("");
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
       refetchComments();
     },
   });
+
+  const handleOpenAttachment = async (commentId: string, fileName: string) => {
+    const res = await axiosInstance.get(`/cases/${caseId}/comments/${commentId}/attachment`, {
+      responseType: "blob",
+    });
+    const url = window.URL.createObjectURL(res.data);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", fileName);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 5000);
+  };
 
   // Create Action Item Mutation
   const createActionMutation = useMutation({
@@ -187,14 +229,25 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
                     </span>
 
                     <div className="space-y-0.5 flex-1 min-w-0">
-                      <p
-                        className={cn(
-                          "text-xs font-semibold text-foreground truncate",
-                          isCompleted && "line-through"
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p
+                          className={cn(
+                            "text-xs font-semibold text-foreground truncate",
+                            isCompleted && "line-through"
+                          )}
+                        >
+                          {item.title}
+                        </p>
+                        {item.createdBy?.role === "LAWYER" ? (
+                          <Badge variant="success" size="sm" className="text-[10px]">
+                            Assigned by Advocate
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" size="sm" className="text-[10px]">
+                            Citizen Task
+                          </Badge>
                         )}
-                      >
-                        {item.title}
-                      </p>
+                      </div>
                       {item.description && (
                         <p className="text-[11px] text-muted-foreground line-clamp-1">
                           {item.description}
@@ -265,18 +318,72 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
                       </span>
                     </div>
                     <p className="text-foreground/90 whitespace-pre-wrap leading-relaxed">{c.content}</p>
+                    {c.attachmentKey && c.attachmentName && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAttachment(c.id, c.attachmentName!)}
+                        className="mt-1.5 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted/60 hover:bg-muted border border-border text-[11px] font-medium text-foreground transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-accent shrink-0" />
+                        <span className="truncate max-w-[200px]">{c.attachmentName}</span>
+                        {c.attachmentSize ? (
+                          <span className="text-[10px] text-muted-foreground">({formatBytes(c.attachmentSize)})</span>
+                        ) : null}
+                        <Download className="w-3 h-3 text-muted-foreground shrink-0" />
+                      </button>
+                    )}
                   </div>
                 ))
               )}
             </div>
 
+            {selectedFile && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-muted/50 border border-border text-xs">
+                <span className="flex items-center gap-1.5 truncate">
+                  <Paperclip className="w-3.5 h-3.5 text-accent shrink-0" />
+                  <span className="truncate font-medium">{selectedFile.name}</span>
+                  <span className="text-[10px] text-muted-foreground shrink-0">({formatBytes(selectedFile.size)})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (newComment.trim()) postCommentMutation.mutate();
+                if (newComment.trim() || selectedFile) postCommentMutation.mutate();
               }}
               className="flex items-center gap-2 pt-1"
             >
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) setSelectedFile(file);
+                }}
+              />
+              <Button
+                type="button"
+                size="default"
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={postCommentMutation.isPending}
+                title="Attach file"
+                className="shrink-0 px-2.5"
+              >
+                <Paperclip className="w-3.5 h-3.5" />
+              </Button>
               <Input
                 placeholder="Write a message to your advocate..."
                 value={newComment}
@@ -288,7 +395,7 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
                 size="default"
                 variant="default"
                 leftIcon={<Send className="w-3.5 h-3.5" />}
-                disabled={!newComment.trim() || postCommentMutation.isPending}
+                disabled={(!newComment.trim() && !selectedFile) || postCommentMutation.isPending}
                 isLoading={postCommentMutation.isPending}
                 className="shrink-0"
               >
@@ -321,6 +428,7 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
             <Input
               label="Target Deadline"
               type="date"
+              min={new Date().toISOString().split("T")[0]}
               value={actionDueDate}
               onChange={(e) => setActionDueDate(e.target.value)}
             />

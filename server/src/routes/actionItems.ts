@@ -62,9 +62,15 @@ actionItemsRouter.post("/", async (req, res) => {
     let parsedDueDate: Date | null = null;
     if (dueDate) {
       const d = new Date(dueDate);
-      if (!isNaN(d.getTime())) {
-        parsedDueDate = d;
+      if (isNaN(d.getTime())) {
+        return sendError(res, "VALIDATION_ERROR", "Invalid due date format", 400);
       }
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      if (d < todayStart) {
+        return sendError(res, "VALIDATION_ERROR", "Target due date must be today or a future date", 400);
+      }
+      parsedDueDate = d;
     }
 
     const item = await prisma.actionItem.create({

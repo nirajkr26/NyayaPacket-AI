@@ -26,6 +26,8 @@ import {
   Activity,
   Archive,
   Scale,
+  Video,
+  ExternalLink,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { useAuth } from "../../context/AuthContext";
@@ -72,11 +74,40 @@ interface UrgentActionItem {
   title: string;
   status: string;
   dueDate?: string | null;
+  createdBy?: {
+    id: string;
+    fullName: string;
+    role: string;
+  } | null;
   case: {
     id: string;
     caseNumber: string;
     title: string;
   };
+}
+
+interface CitizenConsultationItem {
+  id: string;
+  caseId?: string | null;
+  mode: "ONLINE" | "IN_PERSON";
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "RESCHEDULE_REQUESTED" | "COMPLETED";
+  preferredAt?: string | null;
+  scheduledAt?: string | null;
+  meetingLink?: string | null;
+  location?: string | null;
+  createdAt: string;
+  lawyer?: {
+    id: string;
+    barCouncilNumber?: string;
+    user?: {
+      fullName: string;
+    };
+  };
+  case?: {
+    id: string;
+    caseNumber: string;
+    title: string;
+  } | null;
 }
 
 interface RecentActivityItem {
@@ -206,6 +237,25 @@ export function CitizenDashboard() {
       return res.data || [];
     },
   });
+
+  // Fetch citizen consultations for dashboard summary & upcoming meetings card
+  const { data: consultations, isLoading: consultationsLoading } = useQuery<CitizenConsultationItem[]>({
+    queryKey: ["citizen-consultations-summary"],
+    queryFn: async () => {
+      const res = await api.get<CitizenConsultationItem[]>("/consultations/my");
+      return res.data || [];
+    },
+  });
+
+  const upcomingConsultations = useMemo(() => {
+    return (consultations || [])
+      .filter((c) => c.status === "PENDING" || c.status === "ACCEPTED" || c.status === "RESCHEDULE_REQUESTED")
+      .sort((a, b) => {
+        const ta = new Date(a.scheduledAt || a.preferredAt || a.createdAt).getTime();
+        const tb = new Date(b.scheduledAt || b.preferredAt || b.createdAt).getTime();
+        return ta - tb;
+      });
+  }, [consultations]);
 
   // Quick seed sample case mutation
   const seedCaseMutation = useMutation({
@@ -566,11 +616,11 @@ export function CitizenDashboard() {
         >
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Consultations</p>
-            {statsLoading ? (
+            {statsLoading || consultationsLoading ? (
               <Skeleton className="h-7 w-12 mt-1" />
             ) : (
               <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                {stats?.pendingConsultations ?? 0}
+                {upcomingConsultations.length || stats?.pendingConsultations || 0}
               </p>
             )}
           </div>
@@ -964,8 +1014,91 @@ export function CitizenDashboard() {
           )}
         </div>
 
-        {/* Right Rail: Action Items Queue, Recent Activity & Quick Launch */}
+        {/* Right Rail: Upcoming Consultations, Action Items Queue, Recent Activity & Quick Launch */}
         <div className="xl:col-span-4 space-y-4">
+          {/* Upcoming & Pending Consultations */}
+          <Card className="border-border/80 bg-card">
+            <CardHeader className="pb-3 pt-4 px-5 flex flex-row items-center justify-between">
+              <CardTitle className="text-sm font-bold flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-emerald-500" />
+                Upcoming Consultations
+              </CardTitle>
+              <Badge variant="secondary" className="text-[10px]">
+                {upcomingConsultations.length} active
+              </Badge>
+            </CardHeader>
+            <CardContent className="px-5 pb-4 space-y-2.5">
+              {consultationsLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
+                </div>
+              ) : upcomingConsultations.length === 0 ? (
+                <div className="p-4 rounded-xl bg-muted/30 border border-border/50 text-center space-y-1">
+                  <p className="text-xs font-medium text-foreground">No pending meetings</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Book a consultation from a matter&apos;s Advocates tab or the directory.
+                  </p>
+                </div>
+              ) : (
+                upcomingConsultations.slice(0, 4).map((c) => {
+                  const displayDate = c.scheduledAt || c.preferredAt;
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-3 rounded-xl border border-border/70 bg-background/60 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-foreground truncate">
+                          {c.lawyer?.user?.fullName || "Advocate"}
+                        </span>
+                        <Badge
+                          variant={c.status === "ACCEPTED" ? "success" : "warning"}
+                          className="text-[10px] shrink-0"
+                        >
+                          {c.status === "ACCEPTED" ? "Confirmed" : "Pending"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          {c.mode === "ONLINE" ? <Video className="w-3 h-3 text-accent" /> : <MapPin className="w-3 h-3 text-accent" />}
+                          {c.mode === "ONLINE" ? "Video Call" : "In-Person"}
+                        </span>
+                        {displayDate && (
+                          <span className="tabular-nums">{formatDateTime(displayDate)}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px]">
+                        {c.caseId ? (
+                          <Link
+                            to={`/dashboard/cases/${c.caseId}?tab=advocates`}
+                            className="font-mono text-primary hover:underline truncate"
+                          >
+                            {c.case?.caseNumber || "View Matter"}
+                          </Link>
+                        ) : (
+                          <Link to="/lawyers" className="text-primary hover:underline">
+                            Advocate Directory
+                          </Link>
+                        )}
+                        {c.meetingLink && c.status === "ACCEPTED" && (
+                          <a
+                            href={c.meetingLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400 hover:underline shrink-0"
+                          >
+                            Join <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
           {/* Action Items Queue */}
           <Card className="border-border/80 bg-card">
             <CardHeader className="pb-3 pt-4 px-5 flex flex-row items-center justify-between">
@@ -1006,7 +1139,18 @@ export function CitizenDashboard() {
                       <Circle className="w-4 h-4" />
                     </button>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-xs font-semibold text-foreground leading-snug">{item.title}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs font-semibold text-foreground leading-snug">{item.title}</p>
+                        {item.createdBy?.role === "LAWYER" ? (
+                          <Badge variant="success" className="text-[9px] px-1.5 py-0">
+                            Advocate
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0">
+                            Citizen
+                          </Badge>
+                        )}
+                      </div>
                       <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
                         <Link to={`/dashboard/cases/${item.case.id}?tab=collaboration`} className="font-mono text-primary hover:underline">
                           {item.case.caseNumber}

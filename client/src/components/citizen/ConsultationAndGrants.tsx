@@ -11,6 +11,7 @@ import {
   XCircle,
   Plus,
   Trash2,
+  Pencil,
   UserCheck,
   Shield,
   ExternalLink,
@@ -83,6 +84,13 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
   const [canDownload, setCanDownload] = useState(false);
   const [expiresInDays, setExpiresInDays] = useState(30);
 
+  // Edit Grant Modal State
+  const [editingGrant, setEditingGrant] = useState<AccessGrant | null>(null);
+  const [editViewSummary, setEditViewSummary] = useState(true);
+  const [editViewEvidence, setEditViewEvidence] = useState(true);
+  const [editDownload, setEditDownload] = useState(false);
+  const [editExpiresDays, setEditExpiresDays] = useState(30);
+
   // Consultation Form State
   const [consultLawyerId, setConsultLawyerId] = useState("");
   const [consultMode, setConsultMode] = useState<"ONLINE" | "IN_PERSON">("ONLINE");
@@ -140,6 +148,29 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
     },
     onError: (err: any) => {
       setActionError(err?.message || "Failed to issue access grant");
+    },
+  });
+
+  // Update Grant Mutation
+  const updateGrantMutation = useMutation({
+    mutationFn: async () => {
+      if (!editingGrant) return;
+      setActionError(null);
+      const res = await api.patch(`/cases/${caseId}/grants/${editingGrant.id}`, {
+        canViewSummary: editViewSummary,
+        canViewEvidence: editViewEvidence,
+        canDownload: editDownload,
+        expiresInDays: Number(editExpiresDays),
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      setEditingGrant(null);
+      refetchGrants();
+      queryClient.invalidateQueries({ queryKey: ["case-details", caseId] });
+    },
+    onError: (err: any) => {
+      setActionError(err?.message || "Failed to update grant permissions");
     },
   });
 
@@ -313,15 +344,38 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                     </div>
 
                     {isActive && (
-                      <Button
-                        variant="destructive-outline"
-                        size="sm"
-                        leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                        onClick={() => revokeGrantMutation.mutate(grant.id)}
-                        isLoading={revokeGrantMutation.isPending}
-                      >
-                        Revoke Access
-                      </Button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<Pencil className="w-3.5 h-3.5" />}
+                          onClick={() => {
+                            const daysLeft = Math.max(
+                              1,
+                              Math.min(
+                                90,
+                                Math.ceil((new Date(grant.expiresAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+                              )
+                            );
+                            setEditingGrant(grant);
+                            setEditViewSummary(grant.canViewSummary);
+                            setEditViewEvidence(grant.canViewEvidence);
+                            setEditDownload(grant.canDownload);
+                            setEditExpiresDays(daysLeft);
+                          }}
+                        >
+                          Edit Permissions
+                        </Button>
+                        <Button
+                          variant="destructive-outline"
+                          size="sm"
+                          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          onClick={() => revokeGrantMutation.mutate(grant.id)}
+                          isLoading={revokeGrantMutation.isPending}
+                        >
+                          Revoke Access
+                        </Button>
+                      </div>
                     )}
                   </div>
                 );
@@ -567,6 +621,76 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
               isLoading={createGrantMutation.isPending}
             >
               Sign &amp; Issue Grant
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Grant Permissions Modal */}
+      <Dialog open={!!editingGrant} onOpenChange={(o) => !o && setEditingGrant(null)}>
+        <DialogContent onClose={() => setEditingGrant(null)}>
+          <DialogHeader>
+            <DialogTitle>Modify Granular Access Permissions</DialogTitle>
+            <DialogDescription>
+              Update what {editingGrant?.lawyer?.user?.fullName || "this advocate"} can view or download, or adjust validity.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-2 p-3.5 rounded-xl bg-muted/40 border border-border">
+              <span className="text-xs font-bold text-foreground block">Granular Permission Scopes:</span>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editViewSummary}
+                  onChange={(e) => setEditViewSummary(e.target.checked)}
+                  className="rounded border-input accent-accent"
+                />
+                <span>Allow Viewing Case Overview &amp; AI Synthesized Claims</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editViewEvidence}
+                  onChange={(e) => setEditViewEvidence(e.target.checked)}
+                  className="rounded border-input accent-accent"
+                />
+                <span>Allow Viewing Extracted Evidence &amp; OCR Documents</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editDownload}
+                  onChange={(e) => setEditDownload(e.target.checked)}
+                  className="rounded border-input accent-accent"
+                />
+                <span>Allow Downloading Court PDF Dossier</span>
+              </label>
+            </div>
+
+            <Input
+              label="Extend / Set Validity (Days from today)"
+              type="number"
+              min="1"
+              max="90"
+              value={editExpiresDays}
+              onChange={(e) => setEditExpiresDays(parseInt(e.target.value, 10) || 1)}
+            />
+          </div>
+
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setEditingGrant(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => updateGrantMutation.mutate()}
+              isLoading={updateGrantMutation.isPending}
+            >
+              Save Permissions
             </Button>
           </DialogFooter>
         </DialogContent>

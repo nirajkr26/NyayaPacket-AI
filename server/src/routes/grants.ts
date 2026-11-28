@@ -91,6 +91,95 @@ grantsRouter.get("/", async (req, res) => {
 });
 
 /**
+ * PATCH /api/v1/cases/:caseId/grants/:grantId
+ * Citizen updates granular permissions or validity on an active access grant
+ */
+const updateGrantSchema = z.object({
+  canViewSummary: z.boolean().optional(),
+  canViewEvidence: z.boolean().optional(),
+  canDownload: z.boolean().optional(),
+  expiresInDays: z.number().int().min(1).max(365).optional(),
+});
+
+grantsRouter.patch("/:grantId", async (req, res) => {
+  const params = req.params as Record<string, string>;
+  const caseId = (params["caseId"] || params["id"]) as string;
+  const grantId = params["grantId"] as string;
+  const user = req.user!;
+
+  const parse = updateGrantSchema.safeParse(req.body);
+  if (!parse.success) {
+    return sendError(res, "VALIDATION_ERROR", "Invalid grant update parameters", 400, parse.error.format());
+  }
+
+  try {
+    const existing = await prisma.accessGrant.findUnique({
+      where: { id: grantId },
+      include: {
+        case: { select: { ownerId: true, caseNumber: true } },
+        lawyer: { select: { userId: true } },
+      },
+    });
+
+    if (!existing || existing.caseId !== caseId || existing.case.ownerId !== user.id) {
+      return sendError(res, "FORBIDDEN", "Only the case owner may modify this access grant", 403);
+    }
+
+    if (existing.revokedAt) {
+      return sendError(res, "GRANT_REVOKED", "Cannot modify a revoked access grant. Issue a new grant instead.", 400);
+    }
+
+    const updateData: Record<string, any> = {};
+    if (parse.data.canViewSummary !== undefined) updateData.canViewSummary = parse.data.canViewSummary;
+    if (parse.data.canViewEvidence !== undefined) updateData.canViewEvidence = parse.data.canViewEvidence;
+    if (parse.data.canDownload !== undefined) updateData.canDownload = parse.data.canDownload;
+    if (parse.data.expiresInDays !== undefined) {
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + parse.data.expiresInDays);
+      updateData.expiresAt = expiresAt;
+    }
+
+    const updated = await prisma.accessGrant.update({
+      where: { id: grantId },
+      data: updateData,
+      include: {
+        lawyer: {
+          include: {
+            user: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "GRANT_UPDATED",
+        resourceType: "ACCESS_GRANT",
+        resourceId: grantId,
+        metadata: updateData,
+      },
+    });
+
+    if (existing.lawyer?.userId) {
+      await prisma.notification.create({
+        data: {
+          userId: existing.lawyer.userId,
+          type: "CASE_UPDATE",
+          title: "Case Access Permissions Updated",
+          message: `Permissions for case ${existing.case.caseNumber} were updated by the citizen.`,
+          link: `/lawyer/cases/${caseId}`,
+        },
+      });
+    }
+
+    return sendSuccess(res, updated, "Access grant permissions updated");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
  * DELETE /api/v1/cases/:caseId/grants/:grantId
  * Citizen immediately revokes lawyer's access grant
  */

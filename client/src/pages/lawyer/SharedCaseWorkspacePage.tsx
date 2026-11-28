@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,8 +18,10 @@ import {
   CheckCircle2,
   Circle,
   Plus,
+  Paperclip,
+  X,
 } from "lucide-react";
-import { api } from "../../lib/apiClient";
+import { api, axiosInstance } from "../../lib/apiClient";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
@@ -76,6 +78,7 @@ interface SharedWorkspaceData {
       description?: string | null;
       status: string;
       dueDate?: string | null;
+      createdBy?: { id: string; fullName: string; role: string } | null;
     }>;
   };
   permissions: {
@@ -94,6 +97,11 @@ export function SharedCaseWorkspacePage() {
     "SHARED_WITH_CITIZEN"
   );
   const [commentInput, setCommentInput] = useState("");
+  const [commentFile, setCommentFile] = useState<File | null>(null);
+  const commentFileRef = useRef<HTMLInputElement | null>(null);
+  const [previewPacketUrl, setPreviewPacketUrl] = useState<string | null>(null);
+  const [previewingVersion, setPreviewingVersion] = useState<number | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
   const [newActionTitle, setNewActionTitle] = useState("");
   const [newActionDue, setNewActionDue] = useState("");
   const [inspectingEvidence, setInspectingEvidence] = useState<any | null>(null);
@@ -120,20 +128,51 @@ export function SharedCaseWorkspacePage() {
   const postCommentMutation = useMutation({
     mutationFn: async () => {
       setWorkspaceError(null);
+      let attachmentMeta: Record<string, any> = {};
+      if (commentFile) {
+        const uploadRes = await axiosInstance.post(`/cases/${caseId}/comments/attachment`, commentFile, {
+          headers: {
+            "Content-Type": commentFile.type || "application/octet-stream",
+            "x-file-name": encodeURIComponent(commentFile.name),
+          },
+        });
+        attachmentMeta = uploadRes.data?.data || {};
+      }
       const res = await api.post(`/cases/${caseId}/comments`, {
-        content: commentInput.trim(),
+        content: commentInput.trim() || (commentFile ? `Shared file: ${commentFile.name}` : ""),
         visibility: commentChannel,
+        ...attachmentMeta,
       });
       return res.data;
     },
     onSuccess: () => {
       setCommentInput("");
+      setCommentFile(null);
+      if (commentFileRef.current) commentFileRef.current.value = "";
       refetchComments();
     },
     onError: (err: any) => {
       setWorkspaceError(err?.message || "Failed to post note");
     },
   });
+
+  const handleOpenAttachment = async (commentId: string, fileName: string) => {
+    try {
+      const res = await axiosInstance.get(`/cases/${caseId}/comments/${commentId}/attachment`, {
+        responseType: "blob",
+      });
+      const url = window.URL.createObjectURL(res.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", fileName);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => window.URL.revokeObjectURL(url), 5000);
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Failed to download attachment.");
+    }
+  };
 
   const createActionMutation = useMutation({
     mutationFn: async () => {
@@ -181,6 +220,24 @@ export function SharedCaseWorkspacePage() {
       if (res.data?.downloadUrl) window.open(res.data.downloadUrl, "_blank");
     } catch (err: any) {
       setWorkspaceError(err?.message || "Packet download restricted by citizen access grant.");
+    }
+  };
+
+  const handlePreviewPacket = async (version: number) => {
+    setWorkspaceError(null);
+    setLoadingPreview(true);
+    try {
+      const res = await axiosInstance.get(`/cases/${caseId}/packets/${version}/file`, {
+        responseType: "blob",
+      });
+      if (previewPacketUrl) window.URL.revokeObjectURL(previewPacketUrl);
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      setPreviewPacketUrl(url);
+      setPreviewingVersion(version);
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Packet preview restricted by citizen access grant.");
+    } finally {
+      setLoadingPreview(false);
     }
   };
 
@@ -499,11 +556,49 @@ export function SharedCaseWorkspacePage() {
                       Generated {formatDateTime(pkt.generatedAt)} • {pkt.sha256.slice(0, 16)}...
                     </p>
                   </div>
-                  <Button size="sm" variant="default" className="gap-1.5 text-xs" onClick={() => handleDownloadPacket(pkt.version)}>
-                    <Download className="w-3.5 h-3.5" /> Download PDF
-                  </Button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 text-xs"
+                      isLoading={loadingPreview && previewingVersion === pkt.version}
+                      onClick={() => handlePreviewPacket(pkt.version)}
+                    >
+                      <Eye className="w-3.5 h-3.5" /> Preview in Browser
+                    </Button>
+                    <Button size="sm" variant="default" className="gap-1.5 text-xs" onClick={() => handleDownloadPacket(pkt.version)}>
+                      <Download className="w-3.5 h-3.5" /> Download PDF
+                    </Button>
+                  </div>
                 </Card>
               ))}
+
+              {previewPacketUrl && (
+                <Card className="border-border bg-card overflow-hidden mt-3">
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-muted/40">
+                    <span className="text-xs font-bold text-foreground">
+                      In-Browser Dossier Preview (v{previewingVersion}.0)
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs gap-1"
+                      onClick={() => {
+                        window.URL.revokeObjectURL(previewPacketUrl);
+                        setPreviewPacketUrl(null);
+                        setPreviewingVersion(null);
+                      }}
+                    >
+                      <X className="w-3.5 h-3.5" /> Close Preview
+                    </Button>
+                  </div>
+                  <iframe
+                    src={previewPacketUrl}
+                    title={`Court Dossier v${previewingVersion}.0 Preview`}
+                    className="w-full h-[650px] bg-white"
+                  />
+                </Card>
+              )}
             </div>
           )}
         </TabsContent>
@@ -559,19 +654,73 @@ export function SharedCaseWorkspacePage() {
                         <span>{formatDateTime(c.createdAt)}</span>
                       </div>
                       <p className="text-xs text-foreground whitespace-pre-wrap">{c.content}</p>
+                      {c.attachmentKey && c.attachmentName && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAttachment(c.id, c.attachmentName!)}
+                          className="mt-1.5 inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-card hover:bg-muted border border-border text-[11px] font-medium text-foreground transition-colors"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-accent shrink-0" />
+                          <span className="truncate max-w-[220px]">{c.attachmentName}</span>
+                          {c.attachmentSize ? (
+                            <span className="text-[10px] text-muted-foreground">({formatBytes(c.attachmentSize)})</span>
+                          ) : null}
+                          <Download className="w-3 h-3 text-muted-foreground shrink-0" />
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
               </div>
 
+              {commentFile && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-muted/50 border border-border text-xs">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Paperclip className="w-3.5 h-3.5 text-accent shrink-0" />
+                    <span className="truncate font-medium">{commentFile.name}</span>
+                    <span className="text-[10px] text-muted-foreground shrink-0">({formatBytes(commentFile.size)})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentFile(null);
+                      if (commentFileRef.current) commentFileRef.current.value = "";
+                    }}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!commentInput.trim()) return;
+                  if (!commentInput.trim() && !commentFile) return;
                   postCommentMutation.mutate();
                 }}
                 className="flex gap-2 pt-2 border-t border-border"
               >
+                <input
+                  ref={commentFileRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setCommentFile(file);
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => commentFileRef.current?.click()}
+                  disabled={postCommentMutation.isPending}
+                  title="Attach file"
+                  className="self-end px-2.5"
+                >
+                  <Paperclip className="w-3.5 h-3.5" />
+                </Button>
                 <Textarea
                   rows={2}
                   placeholder={
@@ -586,7 +735,7 @@ export function SharedCaseWorkspacePage() {
                 <Button
                   type="submit"
                   size="sm"
-                  disabled={!commentInput.trim()}
+                  disabled={!commentInput.trim() && !commentFile}
                   isLoading={postCommentMutation.isPending}
                   className="self-end gap-1"
                 >
@@ -623,6 +772,7 @@ export function SharedCaseWorkspacePage() {
                 />
                 <Input
                   type="date"
+                  min={new Date().toISOString().split("T")[0]}
                   value={newActionDue}
                   onChange={(e) => setNewActionDue(e.target.value)}
                   className="text-xs sm:w-44"
@@ -662,6 +812,15 @@ export function SharedCaseWorkspacePage() {
                           <span className={`text-xs font-medium ${done ? "line-through text-muted-foreground" : "text-foreground"}`}>
                             {item.title}
                           </span>
+                          {item.createdBy?.role === "LAWYER" ? (
+                            <Badge variant="success" className="text-[10px] shrink-0">
+                              Assigned by Advocate
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] shrink-0">
+                              Citizen Task
+                            </Badge>
+                          )}
                         </button>
                         {item.dueDate && (
                           <span className="text-[10px] text-muted-foreground shrink-0">

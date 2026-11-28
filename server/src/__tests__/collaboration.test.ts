@@ -248,7 +248,7 @@ describe("Phase 11: Lawyer Collaboration Workspace, Private Notes & Action Plans
       .send({
         title: "Draft Section 138 Statutory Legal Demand Notice",
         description: "Draft 15-day demand notice under Negotiable Instruments Act to drawer.",
-        dueDate: "2026-11-20T00:00:00Z",
+        dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
       });
 
     expect(createRes.status).toBe(201);

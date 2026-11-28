@@ -408,6 +408,13 @@ export async function getCitizenDashboardStats(userId: string) {
           title: true,
           status: true,
           dueDate: true,
+          createdBy: {
+            select: {
+              id: true,
+              fullName: true,
+              role: true,
+            },
+          },
           case: {
             select: {
               id: true,
