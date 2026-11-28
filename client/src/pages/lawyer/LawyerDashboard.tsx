@@ -73,6 +73,19 @@ export function LawyerDashboard() {
   const [meetingLink, setMeetingLink] = useState("");
   const [lawyerResponse, setLawyerResponse] = useState("");
 
+  // Fetch lawyer's own profile & verification status
+  const { data: lawyerProfile } = useQuery<{ verificationStatus: string; barCouncilNumber?: string } | null>({
+    queryKey: ["lawyer-me-profile"],
+    queryFn: async () => {
+      try {
+        const res = await api.get<any>("/lawyers/me/profile");
+        return res.data || null;
+      } catch {
+        return null;
+      }
+    },
+  });
+
   // Fetch shared cases
   const { data: sharedCases, isLoading: sharedLoading } = useQuery<SharedCaseItem[]>({
     queryKey: ["lawyer-shared-cases"],
@@ -137,13 +150,23 @@ export function LawyerDashboard() {
             <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
               Advocate Workspace
             </h1>
-            <Badge variant="success" className="text-[10px] px-2.5 py-0.5 gap-1 shadow-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Bar Council Verified
-            </Badge>
-            <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-400 bg-emerald-500/5">
-              Status: Accepting Clients
-            </Badge>
+            {lawyerProfile?.verificationStatus === "APPROVED" ? (
+              <>
+                <Badge variant="success" className="text-[10px] px-2.5 py-0.5 gap-1 shadow-sm">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Bar Council Verified
+                </Badge>
+                <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-500 bg-emerald-500/5">
+                  Status: Accepting Clients
+                </Badge>
+              </>
+            ) : (
+              <Link to="/lawyer/onboarding">
+                <Badge variant="warning" className="text-[10px] px-2.5 py-0.5 gap-1 cursor-pointer">
+                  Verification: {lawyerProfile?.verificationStatus || "Incomplete Onboarding"} — Complete Profile →
+                </Badge>
+              </Link>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl">
             Review shared citizen court dossiers, manage booked legal consultations, and collaborate via privileged

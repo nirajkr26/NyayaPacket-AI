@@ -103,6 +103,47 @@ lawyerWorkspaceRouter.get("/me/shared-cases/:id", async (req, res) => {
         actionItems: {
           orderBy: { createdAt: "desc" },
         },
+        ...(grant.canViewSummary
+          ? {
+              statements: {
+                orderBy: { createdAt: "desc" },
+                select: { id: true, content: true, type: true, language: true, createdAt: true },
+              },
+              aiRuns: {
+                where: { type: "CASE_SUMMARY", status: "COMPLETED" },
+                orderBy: { createdAt: "desc" },
+                take: 1,
+                select: { id: true, normalizedOutput: true, completedAt: true },
+              },
+            }
+          : {}),
+        ...(grant.canViewEvidence
+          ? {
+              evidence: {
+                orderBy: { uploadedAt: "desc" },
+                select: {
+                  id: true,
+                  originalName: true,
+                  fileType: true,
+                  mimeType: true,
+                  fileSize: true,
+                  sha256: true,
+                  description: true,
+                  processingStatus: true,
+                  extractedText: true,
+                  uploadedAt: true,
+                },
+              },
+            }
+          : {}),
+        ...(grant.canDownload
+          ? {
+              packets: {
+                orderBy: { version: "desc" },
+                select: { id: true, version: true, sha256: true, generatedAt: true },
+              },
+            }
+          : {}),
       },
     });
 
@@ -110,8 +151,20 @@ lawyerWorkspaceRouter.get("/me/shared-cases/:id", async (req, res) => {
       return sendError(res, "CASE_NOT_FOUND", "Case not found", 404);
     }
 
+    const serializedCase = {
+      ...caseDetails,
+      ...((caseDetails as any).evidence
+        ? {
+            evidence: (caseDetails as any).evidence.map((ev: any) => ({
+              ...ev,
+              fileSize: ev.fileSize.toString(),
+            })),
+          }
+        : {}),
+    };
+
     return sendSuccess(res, {
-      case: caseDetails,
+      case: serializedCase,
       permissions: {
         canViewSummary: grant.canViewSummary,
         canViewEvidence: grant.canViewEvidence,

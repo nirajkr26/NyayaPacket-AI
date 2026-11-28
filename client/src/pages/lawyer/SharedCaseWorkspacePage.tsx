@@ -3,18 +3,21 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  FolderLock,
   Calendar,
   FileText,
   Lock,
   MessageSquare,
   CheckSquare,
-  Eye,
   Send,
-  User,
   ShieldCheck,
   Download,
   AlertTriangle,
+  Scale,
+  Layers,
+  Eye,
+  CheckCircle2,
+  Circle,
+  Plus,
 } from "lucide-react";
 import { api } from "../../lib/apiClient";
 import { Button } from "../../components/ui/Button";
@@ -22,8 +25,10 @@ import { Badge } from "../../components/ui/Badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../components/ui/Tabs";
 import { Input } from "../../components/ui/Input";
+import { Textarea } from "../../components/ui/Textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/Dialog";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { formatDate, formatDateTime } from "../../lib/utils";
+import { formatDate, formatDateTime, formatBytes } from "../../lib/utils";
 
 interface SharedWorkspaceData {
   case: {
@@ -31,6 +36,7 @@ interface SharedWorkspaceData {
     caseNumber: string;
     title: string;
     status: string;
+    priority?: string;
     description?: string | null;
     incidentDate?: string | null;
     city?: string | null;
@@ -42,7 +48,21 @@ interface SharedWorkspaceData {
       phone?: string | null;
     };
     category?: { name: string };
-    parties?: Array<{ id: string; name: string; relationship?: string | null }>;
+    parties?: Array<{ id: string; name: string; relationship?: string | null; organization?: string | null }>;
+    statements?: Array<{ id: string; content: string; type: string; createdAt: string }>;
+    aiRuns?: Array<{ id: string; normalizedOutput?: any; completedAt?: string | null }>;
+    evidence?: Array<{
+      id: string;
+      originalName: string;
+      fileType: string;
+      fileSize: string;
+      sha256: string;
+      description?: string | null;
+      processingStatus: string;
+      extractedText?: string | null;
+      uploadedAt: string;
+    }>;
+    packets?: Array<{ id: string; version: number; sha256: string; generatedAt: string }>;
     timelineEvents?: Array<{
       id: string;
       title: string;
@@ -53,6 +73,7 @@ interface SharedWorkspaceData {
     actionItems?: Array<{
       id: string;
       title: string;
+      description?: string | null;
       status: string;
       dueDate?: string | null;
     }>;
@@ -68,14 +89,17 @@ export function SharedCaseWorkspacePage() {
   const { caseId } = useParams<{ caseId: string }>();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState("timeline");
+  const [activeTab, setActiveTab] = useState("brief");
   const [commentChannel, setCommentChannel] = useState<"SHARED_WITH_CITIZEN" | "PRIVATE_LAWYER_NOTE">(
     "SHARED_WITH_CITIZEN"
   );
   const [commentInput, setCommentInput] = useState("");
+  const [newActionTitle, setNewActionTitle] = useState("");
+  const [newActionDue, setNewActionDue] = useState("");
+  const [inspectingEvidence, setInspectingEvidence] = useState<any | null>(null);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
-  // Fetch shared workspace data
-  const { data, isLoading } = useQuery<SharedWorkspaceData>({
+  const { data, isLoading, refetch } = useQuery<SharedWorkspaceData>({
     queryKey: ["lawyer-shared-case", caseId],
     queryFn: async () => {
       const res = await api.get<SharedWorkspaceData>(`/lawyers/me/shared-cases/${caseId}`);
@@ -84,7 +108,6 @@ export function SharedCaseWorkspacePage() {
     enabled: !!caseId,
   });
 
-  // Fetch comments
   const { data: comments, refetch: refetchComments } = useQuery<any[]>({
     queryKey: ["case-comments", caseId],
     queryFn: async () => {
@@ -94,9 +117,9 @@ export function SharedCaseWorkspacePage() {
     enabled: !!caseId,
   });
 
-  // Post comment mutation
   const postCommentMutation = useMutation({
     mutationFn: async () => {
+      setWorkspaceError(null);
       const res = await api.post(`/cases/${caseId}/comments`, {
         content: commentInput.trim(),
         visibility: commentChannel,
@@ -107,7 +130,59 @@ export function SharedCaseWorkspacePage() {
       setCommentInput("");
       refetchComments();
     },
+    onError: (err: any) => {
+      setWorkspaceError(err?.message || "Failed to post note");
+    },
   });
+
+  const createActionMutation = useMutation({
+    mutationFn: async () => {
+      setWorkspaceError(null);
+      const res = await api.post(`/cases/${caseId}/action-items`, {
+        title: newActionTitle.trim(),
+        dueDate: newActionDue || undefined,
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      setNewActionTitle("");
+      setNewActionDue("");
+      refetch();
+    },
+    onError: (err: any) => {
+      setWorkspaceError(err?.message || "Failed to create action item");
+    },
+  });
+
+  const toggleActionMutation = useMutation({
+    mutationFn: async ({ itemId, currentStatus }: { itemId: string; currentStatus: string }) => {
+      const nextStatus = currentStatus === "COMPLETED" ? "TODO" : "COMPLETED";
+      await api.patch(`/cases/${caseId}/action-items/${itemId}`, { status: nextStatus });
+    },
+    onSuccess: () => {
+      refetch();
+    },
+  });
+
+  const handleDownloadEvidence = async (evidenceId: string) => {
+    setWorkspaceError(null);
+    try {
+      const res = await api.get<{ downloadUrl: string }>(`/cases/${caseId}/evidence/${evidenceId}/download`);
+      if (res.data?.downloadUrl) window.open(res.data.downloadUrl, "_blank");
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Download restricted by citizen access grant.");
+    }
+  };
+
+  const handleDownloadPacket = async (version: number) => {
+    setWorkspaceError(null);
+    try {
+      const res = await api.get<{ downloadUrl: string }>(`/cases/${caseId}/packets/${version}/download`);
+      if (res.data?.downloadUrl) window.open(res.data.downloadUrl, "_blank");
+    } catch (err: any) {
+      setWorkspaceError(err?.message || "Packet download restricted by citizen access grant.");
+    }
+  };
 
   if (isLoading) {
     return (
@@ -120,7 +195,7 @@ export function SharedCaseWorkspacePage() {
 
   if (!data || !data.case) {
     return (
-      <div className="p-12 text-center border rounded-2xl glass-panel space-y-4">
+      <div className="p-12 text-center border rounded-2xl bg-card space-y-4">
         <AlertTriangle className="w-8 h-8 text-destructive mx-auto" />
         <h3 className="text-lg font-bold text-foreground">Access Restricted or Grant Expired</h3>
         <p className="text-xs text-muted-foreground">
@@ -137,10 +212,10 @@ export function SharedCaseWorkspacePage() {
 
   const { case: caseRecord, permissions } = data;
   const filteredComments = (comments || []).filter((c) => c.visibility === commentChannel);
+  const aiSummary = caseRecord.aiRuns?.[0]?.normalizedOutput;
 
   return (
     <div className="space-y-6">
-      {/* Back button */}
       <Link to="/lawyer/dashboard">
         <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground">
           <ArrowLeft className="w-3.5 h-3.5" /> Back to Advocate Dashboard
@@ -148,11 +223,11 @@ export function SharedCaseWorkspacePage() {
       </Link>
 
       {/* Case Header Dossier Banner */}
-      <Card className="glass-card border-border">
+      <Card className="border-border bg-card border-t-2 border-t-emerald-500">
         <CardContent className="p-6 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-sm font-bold text-emerald-600 bg-emerald-500/10 px-2.5 py-1 rounded-lg">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg">
                 {caseRecord.caseNumber}
               </span>
               <Badge variant="outline" className="text-xs">
@@ -164,48 +239,206 @@ export function SharedCaseWorkspacePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span>Your Authorized Scopes:</span>
-              {permissions.canViewSummary && <Badge variant="outline">Summary</Badge>}
-              {permissions.canViewEvidence && <Badge variant="outline">Evidence</Badge>}
-              {permissions.canDownload && <Badge variant="outline">Download</Badge>}
+              <span>Granted Scopes:</span>
+              {permissions.canViewSummary && <Badge variant="success">Summary</Badge>}
+              {permissions.canViewEvidence && <Badge variant="success">Evidence</Badge>}
+              {permissions.canDownload && <Badge variant="success">Download PDF</Badge>}
             </div>
           </div>
 
           <h1 className="text-xl sm:text-2xl font-black text-foreground">{caseRecord.title}</h1>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1 border-t border-border/50">
-            <span>Client Email: <strong className="text-foreground">{caseRecord.owner?.email}</strong></span>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-2 border-t border-border/50">
+            <span>
+              Client Email: <strong className="text-foreground">{caseRecord.owner?.email}</strong>
+            </span>
             {caseRecord.owner?.phone && (
-              <span>Client Phone: <strong className="text-foreground">{caseRecord.owner.phone}</strong></span>
+              <span>
+                Phone: <strong className="text-foreground">{caseRecord.owner.phone}</strong>
+              </span>
             )}
             {caseRecord.city && (
-              <span>Jurisdiction: <strong>{caseRecord.city}, {caseRecord.state || "India"}</strong></span>
+              <span>
+                Jurisdiction:{" "}
+                <strong className="text-foreground">
+                  {caseRecord.city}, {caseRecord.state || "India"}
+                </strong>
+              </span>
             )}
           </div>
         </CardContent>
       </Card>
 
+      {workspaceError && (
+        <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{workspaceError}</span>
+        </div>
+      )}
+
       {/* Workspace Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid grid-cols-3 max-w-md">
-          <TabsTrigger value="timeline" className="text-xs gap-1.5">
-            <Calendar className="w-3.5 h-3.5" /> Timeline & Facts
+        <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 w-full h-auto p-1 gap-1">
+          <TabsTrigger value="brief" className="text-xs gap-1.5 py-2">
+            <Scale className="w-3.5 h-3.5" /> Brief & Statutes
           </TabsTrigger>
-          <TabsTrigger value="notes" className="text-xs gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5" /> Advocate Notes
+          <TabsTrigger value="evidence" className="text-xs gap-1.5 py-2">
+            <FileText className="w-3.5 h-3.5" /> Evidence ({caseRecord.evidence?.length ?? 0})
           </TabsTrigger>
-          <TabsTrigger value="actions" className="text-xs gap-1.5">
+          <TabsTrigger value="timeline" className="text-xs gap-1.5 py-2">
+            <Calendar className="w-3.5 h-3.5" /> Timeline ({caseRecord.timelineEvents?.length ?? 0})
+          </TabsTrigger>
+          <TabsTrigger value="packets" className="text-xs gap-1.5 py-2">
+            <Layers className="w-3.5 h-3.5" /> Court Dossier
+          </TabsTrigger>
+          <TabsTrigger value="notes" className="text-xs gap-1.5 py-2">
+            <MessageSquare className="w-3.5 h-3.5" /> Notes
+          </TabsTrigger>
+          <TabsTrigger value="actions" className="text-xs gap-1.5 py-2">
             <CheckSquare className="w-3.5 h-3.5" /> Action Plan
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Timeline & Facts */}
+        {/* Tab 1: Brief, Statutory Provisions, Parties & Statements */}
+        <TabsContent value="brief" className="space-y-4">
+          {!permissions.canViewSummary ? (
+            <Card className="p-8 text-center border-dashed border-border space-y-2">
+              <Lock className="w-6 h-6 text-muted-foreground mx-auto" />
+              <p className="text-sm font-bold">Case Summary Scope Not Granted</p>
+              <p className="text-xs text-muted-foreground">
+                The citizen has not enabled Summary viewing on this access grant.
+              </p>
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {aiSummary && (
+                <Card className="border-border bg-card">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base font-bold">AI Statutory Case Brief</CardTitle>
+                    <CardDescription className="text-xs">
+                      Synthesized factual summary and mapped Indian statutory provisions
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <p className="text-xs sm:text-sm text-foreground leading-relaxed whitespace-pre-wrap">
+                      {aiSummary.summary}
+                    </p>
+                    {aiSummary.statutoryProvisions && aiSummary.statutoryProvisions.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                        {aiSummary.statutoryProvisions.map((p: any, idx: number) => (
+                          <div key={idx} className="p-3 rounded-xl border border-border bg-muted/20 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold">{p.act}</span>
+                              <Badge variant="accent" className="text-[10px]">
+                                {p.section}
+                              </Badge>
+                            </div>
+                            {p.applicabilityNote && (
+                              <p className="text-[11px] text-muted-foreground">{p.applicabilityNote}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              {/* Citizen Statements */}
+              <Card className="border-border bg-card">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base font-bold">
+                    Citizen Statements ({caseRecord.statements?.length ?? 0})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {!caseRecord.statements || caseRecord.statements.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No compiled statements recorded yet.</p>
+                  ) : (
+                    caseRecord.statements.map((st) => (
+                      <div key={st.id} className="p-4 rounded-xl border border-border bg-muted/20 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px]">
+                          {st.type.replace(/_/g, " ")}
+                        </Badge>
+                        <p className="text-xs text-foreground leading-relaxed whitespace-pre-wrap">{st.content}</p>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Involved Parties */}
+              {caseRecord.parties && caseRecord.parties.length > 0 && (
+                <Card className="border-border bg-card">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold">Involved Parties</CardTitle>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-2">
+                    {caseRecord.parties.map((p) => (
+                      <Badge key={p.id} variant="secondary" className="text-xs py-1 px-2.5">
+                        {p.name} {p.relationship ? `(${p.relationship})` : ""}
+                      </Badge>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab 2: Evidence & OCR */}
+        <TabsContent value="evidence" className="space-y-4">
+          {!permissions.canViewEvidence ? (
+            <Card className="p-8 text-center border-dashed border-border space-y-2">
+              <Lock className="w-6 h-6 text-muted-foreground mx-auto" />
+              <p className="text-sm font-bold">Evidence Scope Restricted</p>
+              <p className="text-xs text-muted-foreground">
+                The citizen has not granted Evidence viewing permission on this matter.
+              </p>
+            </Card>
+          ) : !caseRecord.evidence || caseRecord.evidence.length === 0 ? (
+            <Card className="p-8 text-center border-dashed border-border text-xs text-muted-foreground">
+              No evidence documents uploaded by the citizen yet.
+            </Card>
+          ) : (
+            <div className="space-y-2.5">
+              {caseRecord.evidence.map((ev) => (
+                <Card key={ev.id} className="border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs sm:text-sm font-bold text-foreground">{ev.originalName}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <span>{formatBytes(parseInt(ev.fileSize, 10))}</span>
+                      <span>•</span>
+                      <span>{formatDate(ev.uploadedAt)}</span>
+                      <span>•</span>
+                      <span className="font-mono text-[10px]">SHA: {ev.sha256.slice(0, 12)}...</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {ev.extractedText && (
+                      <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={() => setInspectingEvidence(ev)}>
+                        <Eye className="w-3.5 h-3.5" /> OCR Text
+                      </Button>
+                    )}
+                    {permissions.canDownload && (
+                      <Button variant="default" size="sm" className="h-8 text-xs gap-1" onClick={() => handleDownloadEvidence(ev.id)}>
+                        <Download className="w-3.5 h-3.5" /> Download
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab 3: Timeline & Facts */}
         <TabsContent value="timeline" className="space-y-4">
-          <Card className="glass-card border-border">
+          <Card className="border-border bg-card">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-bold text-foreground">Verified Case Chronology</CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Chronological ledger of events attested by the citizen client:
+                Chronological ledger of events attested by the citizen client
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -216,8 +449,8 @@ export function SharedCaseWorkspacePage() {
               ) : (
                 <div className="space-y-3">
                   {caseRecord.timelineEvents.map((ev, idx) => (
-                    <div key={ev.id} className="p-4 rounded-xl border border-border bg-card space-y-2">
-                      <div className="flex items-center justify-between">
+                    <div key={ev.id} className="p-4 rounded-xl border border-border bg-muted/20 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-xs text-foreground">
                           {idx + 1}. {ev.title}
                         </span>
@@ -225,9 +458,7 @@ export function SharedCaseWorkspacePage() {
                           <span className="text-xs text-primary font-semibold">{formatDate(ev.eventDate)}</span>
                         )}
                       </div>
-                      {ev.description && (
-                        <p className="text-xs text-muted-foreground leading-relaxed">{ev.description}</p>
-                      )}
+                      {ev.description && <p className="text-xs text-muted-foreground leading-relaxed">{ev.description}</p>}
                       <Badge variant="outline" className="text-[10px]">
                         Status: {ev.verificationStatus}
                       </Badge>
@@ -239,64 +470,95 @@ export function SharedCaseWorkspacePage() {
           </Card>
         </TabsContent>
 
-        {/* Tab 2: Dual Channel Notes */}
+        {/* Tab 4: Court Dossier PDF */}
+        <TabsContent value="packets" className="space-y-4">
+          {!permissions.canDownload ? (
+            <Card className="p-8 text-center border-dashed border-border space-y-2">
+              <Lock className="w-6 h-6 text-muted-foreground mx-auto" />
+              <p className="text-sm font-bold">PDF Download Permission Not Granted</p>
+              <p className="text-xs text-muted-foreground">
+                Ask the citizen to enable PDF Dossier downloads on your access grant.
+              </p>
+            </Card>
+          ) : !caseRecord.packets || caseRecord.packets.length === 0 ? (
+            <Card className="p-8 text-center border-dashed border-border text-xs text-muted-foreground">
+              The citizen has not compiled a Court PDF Packet for this matter yet.
+            </Card>
+          ) : (
+            <div className="space-y-2.5">
+              {caseRecord.packets.map((pkt) => (
+                <Card key={pkt.id} className="border-border bg-card p-4 flex items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold">Court Dossier v{pkt.version}.0</span>
+                      <Badge variant="success" className="text-[10px]">
+                        <ShieldCheck className="w-3 h-3 mr-1" /> SHA-256 Sealed
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Generated {formatDateTime(pkt.generatedAt)} • {pkt.sha256.slice(0, 16)}...
+                    </p>
+                  </div>
+                  <Button size="sm" variant="default" className="gap-1.5 text-xs" onClick={() => handleDownloadPacket(pkt.version)}>
+                    <Download className="w-3.5 h-3.5" /> Download PDF
+                  </Button>
+                </Card>
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Tab 5: Dual Channel Notes */}
         <TabsContent value="notes" className="space-y-4">
-          <Card className="glass-card border-border">
+          <Card className="border-border bg-card">
             <CardHeader className="pb-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <CardTitle className="text-base font-bold text-foreground">Matter Notes & Communication</CardTitle>
                   <CardDescription className="text-xs text-muted-foreground">
-                    Switch between client discussion and privileged internal work product:
+                    Switch between client discussion and privileged internal work product
                   </CardDescription>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant={commentChannel === "SHARED_WITH_CITIZEN" ? "default" : "outline"}
-                    size="sm"
-                    className="text-xs"
+                <div className="flex items-center gap-1 p-1 bg-muted rounded-lg border border-border">
+                  <button
+                    type="button"
                     onClick={() => setCommentChannel("SHARED_WITH_CITIZEN")}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                      commentChannel === "SHARED_WITH_CITIZEN"
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    Client Discussion
-                  </Button>
-                  <Button
-                    variant={commentChannel === "PRIVATE_LAWYER_NOTE" ? "destructive" : "outline"}
-                    size="sm"
-                    className="text-xs gap-1"
+                    Shared with Client
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setCommentChannel("PRIVATE_LAWYER_NOTE")}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-all ${
+                      commentChannel === "PRIVATE_LAWYER_NOTE"
+                        ? "bg-amber-600 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    <Lock className="w-3 h-3" /> Confidential Internal Notes
-                  </Button>
+                    <Lock className="w-3 h-3" /> Private Notes
+                  </button>
                 </div>
               </div>
             </CardHeader>
-
             <CardContent className="space-y-4">
-              {commentChannel === "PRIVATE_LAWYER_NOTE" && (
-                <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-                  <Lock className="w-4 h-4 shrink-0" />
-                  <span>
-                    Privileged Attorney Work Product: Notes posted here are strictly encrypted and invisible to the client.
-                  </span>
-                </div>
-              )}
-
-              <div className="h-64 overflow-y-auto space-y-3 p-3 rounded-xl bg-muted/20 border border-border">
+              <div className="space-y-2.5 max-h-80 overflow-y-auto">
                 {filteredComments.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                    No notes in this channel. Write a note or instruction below.
-                  </div>
+                  <p className="text-xs text-muted-foreground italic py-4 text-center">
+                    No {commentChannel === "PRIVATE_LAWYER_NOTE" ? "private advocate notes" : "shared messages"} yet.
+                  </p>
                 ) : (
                   filteredComments.map((c) => (
-                    <div key={c.id} className="p-3 rounded-xl bg-card border border-border space-y-1 text-xs">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-foreground flex items-center gap-1.5">
-                          <User className="w-3 h-3 text-emerald-600" /> {c.author?.fullName}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground">{formatDateTime(c.createdAt)}</span>
+                    <div key={c.id} className="p-3.5 rounded-xl border border-border bg-muted/20 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span className="font-bold text-foreground">{c.author?.fullName || "Participant"}</span>
+                        <span>{formatDateTime(c.createdAt)}</span>
                       </div>
-                      <p className="text-muted-foreground whitespace-pre-wrap leading-relaxed">{c.content}</p>
+                      <p className="text-xs text-foreground whitespace-pre-wrap">{c.content}</p>
                     </div>
                   ))
                 )}
@@ -305,26 +567,28 @@ export function SharedCaseWorkspacePage() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (commentInput.trim()) postCommentMutation.mutate();
+                  if (!commentInput.trim()) return;
+                  postCommentMutation.mutate();
                 }}
-                className="flex items-center gap-2"
+                className="flex gap-2 pt-2 border-t border-border"
               >
-                <Input
+                <Textarea
+                  rows={2}
                   placeholder={
                     commentChannel === "PRIVATE_LAWYER_NOTE"
-                      ? "Write private legal strategy / defense notes..."
-                      : "Write message to client..."
+                      ? "Add privileged internal legal strategy note (hidden from citizen)..."
+                      : "Send advisory update to citizen..."
                   }
-                  className="text-xs h-9"
                   value={commentInput}
                   onChange={(e) => setCommentInput(e.target.value)}
+                  className="text-xs flex-1"
                 />
                 <Button
                   type="submit"
                   size="sm"
-                  variant="default"
-                  className="h-9 px-3 gap-1 font-bold"
-                  disabled={!commentInput.trim() || postCommentMutation.isPending}
+                  disabled={!commentInput.trim()}
+                  isLoading={postCommentMutation.isPending}
+                  className="self-end gap-1"
                 >
                   <Send className="w-3.5 h-3.5" /> Post
                 </Button>
@@ -333,44 +597,101 @@ export function SharedCaseWorkspacePage() {
           </Card>
         </TabsContent>
 
-        {/* Tab 3: Action Items */}
-        <TabsContent value="actions">
-          <Card className="glass-card border-border">
+        {/* Tab 6: Action Plan */}
+        <TabsContent value="actions" className="space-y-4">
+          <Card className="border-border bg-card">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold text-foreground">Procedural Action Tasks</CardTitle>
+              <CardTitle className="text-base font-bold text-foreground">Citizen Action Plan</CardTitle>
               <CardDescription className="text-xs text-muted-foreground">
-                Action items tracked collaboratively for this dispute:
+                Assign follow-up tasks (e.g., obtain bank statement, send registered notice) directly to the client
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              {!caseRecord.actionItems || caseRecord.actionItems.length === 0 ? (
-                <div className="p-8 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
-                  No action tasks currently logged.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {caseRecord.actionItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-xl border border-border bg-card flex items-center justify-between text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <p className="font-semibold text-foreground">{item.title}</p>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newActionTitle.trim()) return;
+                  createActionMutation.mutate();
+                }}
+                className="flex flex-col sm:flex-row gap-2"
+              >
+                <Input
+                  placeholder="New action item for citizen..."
+                  value={newActionTitle}
+                  onChange={(e) => setNewActionTitle(e.target.value)}
+                  className="text-xs flex-1"
+                />
+                <Input
+                  type="date"
+                  value={newActionDue}
+                  onChange={(e) => setNewActionDue(e.target.value)}
+                  className="text-xs sm:w-44"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!newActionTitle.trim()}
+                  isLoading={createActionMutation.isPending}
+                  className="gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Assign Task
+                </Button>
+              </form>
+
+              <div className="space-y-2">
+                {!caseRecord.actionItems || caseRecord.actionItems.length === 0 ? (
+                  <p className="text-xs text-muted-foreground text-center py-6">No action items assigned yet.</p>
+                ) : (
+                  caseRecord.actionItems.map((item) => {
+                    const done = item.status === "COMPLETED";
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-3 rounded-xl border border-border bg-muted/20 flex items-center justify-between gap-3"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleActionMutation.mutate({ itemId: item.id, currentStatus: item.status })}
+                          className="flex items-center gap-2.5 text-left flex-1"
+                        >
+                          {done ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          ) : (
+                            <Circle className="w-4 h-4 text-muted-foreground shrink-0" />
+                          )}
+                          <span className={`text-xs font-medium ${done ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                            {item.title}
+                          </span>
+                        </button>
                         {item.dueDate && (
-                          <span className="text-[11px] text-muted-foreground">Due: {formatDate(item.dueDate)}</span>
+                          <span className="text-[10px] text-muted-foreground shrink-0">
+                            Due {formatDate(item.dueDate)}
+                          </span>
                         )}
                       </div>
-                      <Badge variant={item.status === "COMPLETED" ? "success" : "secondary"}>
-                        {item.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    );
+                  })
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* OCR Text Inspector Modal */}
+      <Dialog open={!!inspectingEvidence} onOpenChange={(o) => !o && setInspectingEvidence(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base">{inspectingEvidence?.originalName}</DialogTitle>
+            <DialogDescription className="text-xs font-mono">
+              SHA-256: {inspectingEvidence?.sha256}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="p-4 rounded-xl bg-muted/50 border border-border text-xs leading-relaxed max-h-80 overflow-y-auto whitespace-pre-wrap">
+            {inspectingEvidence?.extractedText || "No text extracted."}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
