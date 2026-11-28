@@ -517,8 +517,6 @@ The backend exposes a structured RESTful API under `/api/v1`:
 Detailed architectural specifications and engineering standards are available in the [`docs/`](docs/) directory:
 
 - [**Deployment Guide**](docs/DEPLOYMENT_GUIDE.md) — Production environment variables, Docker Compose one-click setup, and security checklist.
-- [**UI/UX Redesign Tracker**](UI_UX_REDESIGN_TRACKER.md) — Portal-level Judicial Alabaster/Obsidian redesign matrix.
-- [**Component Redesign Tracker**](COMPONENT_REDESIGN_TRACKER.md) — Component-by-component audit and completion log across all 25 UI components.
 - [**Project Understanding**](docs/PROJECT_UNDERSTANDING.md) — Platform vision, ethical boundaries, role profiles, and dispute journeys.
 - [**Implementation Decisions**](docs/IMPLEMENTATION_DECISIONS.md) — Technical choices regarding Better Auth, Gemini Vision, Deepgram, Upstash Redis, and Neon S3.
 - [**Security Design**](docs/SECURITY_DESIGN.md) — Zero-trust authorization matrix, Anti-IDOR evaluation, and cryptographic integrity controls.

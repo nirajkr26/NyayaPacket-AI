@@ -11,8 +11,6 @@ React 19 + TypeScript + Vite + Tailwind CSS v4 frontend for **NyayaPacket AI**.
   - `PortalShell` (`CitizenLayout`, `LawyerLayout`, `AdminLayout`) with collapsible sidebar, breadcrumbs, `NotificationBell`, and dark/light theme toggle.
 - **Case Workspace Widgets** (`src/components/citizen/`): `CaseBriefPanel`, `InterviewChat`, `EvidenceManager`, `TimelineVerification`, `PacketViewer`, `ConsultationAndGrants`, and `CaseCollaboration`.
 
-See [`../COMPONENT_REDESIGN_TRACKER.md`](../COMPONENT_REDESIGN_TRACKER.md) for the full 25-component inventory and verification log.
-
 ## Scripts
 
 ```bash
