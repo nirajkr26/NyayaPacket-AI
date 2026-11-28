@@ -25,6 +25,7 @@ import { Card, CardContent } from "../../components/ui/Card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/Dialog";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useAuth } from "../../context/AuthContext";
+import { getMinDateTimeLocal } from "../../lib/utils";
 
 export interface LawyerPublicProfile {
   id: string;
@@ -100,11 +101,14 @@ export function LawyerDirectoryPage() {
     mutationFn: async () => {
       if (!activeLawyer) throw new Error("No advocate selected");
       setBookingError(null);
+      if (preferredAt && new Date(preferredAt).getTime() <= Date.now()) {
+        throw new Error("Consultation date and time must be in the future.");
+      }
       const res = await api.post("/consultations", {
         lawyerProfileId: activeLawyer.id,
         caseId: selectedCaseId || undefined,
         mode: consultMode,
-        preferredAt: preferredAt || undefined,
+        preferredAt: preferredAt ? new Date(preferredAt).toISOString() : undefined,
         citizenMessage: citizenMessage.trim() || undefined,
       });
       return res.data;
@@ -583,6 +587,7 @@ export function LawyerDirectoryPage() {
                     <label className="text-xs font-semibold text-foreground">Preferred Date & Time</label>
                     <Input
                       type="datetime-local"
+                      min={getMinDateTimeLocal()}
                       className="h-9 text-xs"
                       value={preferredAt}
                       onChange={(e) => setPreferredAt(e.target.value)}

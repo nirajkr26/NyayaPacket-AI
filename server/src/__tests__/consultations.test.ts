@@ -170,7 +170,7 @@ describe("Phase 10: Consultations & Scoped Case Sharing Integration Tests", () =
         lawyerProfileId,
         caseId: testCaseId,
         mode: ConsultationMode.ONLINE,
-        preferredAt: "2026-11-10T10:00:00Z",
+        preferredAt: new Date(Date.now() + 86_400_000).toISOString(),
         citizenMessage: "Please review my lease agreement and wrongful eviction notice.",
       });
 
@@ -210,7 +210,7 @@ describe("Phase 10: Consultations & Scoped Case Sharing Integration Tests", () =
       .set("Authorization", `Bearer ${lawyerToken}`)
       .send({
         status: ConsultationStatus.ACCEPTED,
-        scheduledAt: "2026-11-10T11:00:00Z",
+        scheduledAt: new Date(Date.now() + 90_000_000).toISOString(),
         meetingLink: "https://meet.google.com/abc-defg-hij",
         lawyerResponse: "Accepted. Please have the original rent receipts available during the call.",
       });

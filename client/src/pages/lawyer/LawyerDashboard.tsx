@@ -23,7 +23,7 @@ import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Input } from "../../components/ui/Input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/Dialog";
-import { formatDate, formatDateTime } from "../../lib/utils";
+import { formatDate, formatDateTime, getMinDateTimeLocal } from "../../lib/utils";
 
 interface SharedCaseItem {
   grantId: string;
@@ -462,6 +462,7 @@ export function LawyerDashboard() {
               <label className="text-xs font-semibold text-foreground">Scheduled Date & Time *</label>
               <Input
                 type="datetime-local"
+                min={getMinDateTimeLocal()}
                 value={scheduledTime}
                 onChange={(e) => setScheduledTime(e.target.value)}
                 required

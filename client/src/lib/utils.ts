@@ -41,3 +41,9 @@ export function formatBytes(bytes: number | string | null | undefined, decimals 
 
   return `${parseFloat((numBytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
+
+export function getMinDateTimeLocal(): string {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
+}

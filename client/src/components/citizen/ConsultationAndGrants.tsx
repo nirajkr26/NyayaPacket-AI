@@ -22,7 +22,7 @@ import { Badge } from "../ui/Badge";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
-import { formatDate, formatDateTime } from "../../lib/utils";
+import { formatDate, formatDateTime, getMinDateTimeLocal } from "../../lib/utils";
 
 interface AccessGrant {
   id: string;
@@ -162,11 +162,14 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
   const requestConsultMutation = useMutation({
     mutationFn: async () => {
       setActionError(null);
+      if (consultPreferredAt && new Date(consultPreferredAt).getTime() <= Date.now()) {
+        throw new Error("Consultation date and time must be in the future.");
+      }
       const res = await api.post("/consultations", {
         lawyerProfileId: consultLawyerId,
         caseId,
         mode: consultMode,
-        preferredAt: consultPreferredAt || undefined,
+        preferredAt: consultPreferredAt ? new Date(consultPreferredAt).toISOString() : undefined,
         citizenMessage: consultMessage.trim() || undefined,
       });
       return res.data;
@@ -606,6 +609,7 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                 <label className="text-xs font-semibold text-foreground">Preferred Date & Time</label>
                 <Input
                   type="datetime-local"
+                  min={getMinDateTimeLocal()}
                   value={consultPreferredAt}
                   onChange={(e) => setConsultPreferredAt(e.target.value)}
                 />

@@ -13,11 +13,20 @@ export const consultationsRouter = Router();
 
 consultationsRouter.use(authenticate);
 
+const isFutureDateString = (val?: string) => {
+  if (!val) return true;
+  const parsed = new Date(val);
+  return !isNaN(parsed.getTime()) && parsed.getTime() > Date.now() - 60_000;
+};
+
 const createConsultationSchema = z.object({
   lawyerProfileId: z.string().min(1, "Lawyer Profile ID is required"),
   caseId: z.string().optional(),
   mode: z.enum([ConsultationMode.ONLINE, ConsultationMode.IN_PERSON]).default(ConsultationMode.ONLINE),
-  preferredAt: z.string().optional(),
+  preferredAt: z
+    .string()
+    .optional()
+    .refine(isFutureDateString, "Preferred consultation date and time must be in the future"),
   citizenMessage: z.string().max(2000).optional(),
 });
 
@@ -28,7 +37,10 @@ const respondConsultationSchema = z.object({
     ConsultationStatus.RESCHEDULE_REQUESTED,
   ]),
   lawyerResponse: z.string().max(2000).optional(),
-  scheduledAt: z.string().optional(),
+  scheduledAt: z
+    .string()
+    .optional()
+    .refine(isFutureDateString, "Scheduled consultation date and time must be in the future"),
   meetingLink: z.string().url().optional().or(z.literal("")),
   location: z.string().max(500).optional(),
 });
