@@ -1,5 +1,5 @@
 # Stage 1: Build client bundle
-FROM oven/bun:1.2-alpine as builder
+FROM oven/bun:1.2-alpine AS builder
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -12,9 +12,12 @@ RUN bun run build
 FROM nginx:1.27-alpine
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# SPA fallback and real-time SSE reverse proxy configuration
+# SPA fallback, 100MB upload limit, and real-time SSE reverse proxy configuration
 RUN echo 'server { \
     listen 80; \
+    client_max_body_size 100m; \
+    gzip on; \
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript; \
     location / { \
         root /usr/share/nginx/html; \
         index index.html index.htm; \
@@ -26,7 +29,6 @@ RUN echo 'server { \
         proxy_set_header X-Real-IP $remote_addr; \
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; \
         proxy_set_header X-Forwarded-Proto $scheme; \
-        # Support Server-Sent Events (SSE) & WebSocket streaming \
         proxy_http_version 1.1; \
         proxy_set_header Connection ""; \
         proxy_buffering off; \
