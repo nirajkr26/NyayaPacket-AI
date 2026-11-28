@@ -120,6 +120,7 @@ export function CreateCaseWizard() {
   const [priority, setPriority] = useState<CasePriority>("NORMAL");
   const [incidentDate, setIncidentDate] = useState("");
   const [city, setCity] = useState("");
+  const [isCustomCity, setIsCustomCity] = useState(false);
   const [state, setState] = useState("");
   const [description, setDescription] = useState("");
   const [parties, setParties] = useState<PartyInput[]>([{ ...DEFAULT_PARTY }]);
@@ -531,6 +532,7 @@ export function CreateCaseWizard() {
                     const nextState = e.target.value;
                     setState(nextState);
                     const validCities = INDIAN_STATE_CITIES[nextState] || [];
+                    setIsCustomCity(false);
                     setCity(validCities[0] || "");
                   }}
                 >
@@ -551,8 +553,16 @@ export function CreateCaseWizard() {
                   aria-label="City or Legal Forum"
                   disabled={!state}
                   className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  value={isCustomCity || (state && city && !(INDIAN_STATE_CITIES[state] || []).includes(city)) ? "__OTHER__" : city}
+                  onChange={(e) => {
+                    if (e.target.value === "__OTHER__") {
+                      setIsCustomCity(true);
+                      setCity("");
+                    } else {
+                      setIsCustomCity(false);
+                      setCity(e.target.value);
+                    }
+                  }}
                 >
                   {!state ? (
                     <option value="">Select State first</option>
@@ -564,9 +574,19 @@ export function CreateCaseWizard() {
                           {c}
                         </option>
                       ))}
+                      <option value="__OTHER__">Other (Enter City)</option>
                     </>
                   )}
                 </select>
+                {(isCustomCity || (state && city && !(INDIAN_STATE_CITIES[state] || []).includes(city))) && (
+                  <Input
+                    placeholder="Type your city or town name..."
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="mt-1.5"
+                    autoFocus
+                  />
+                )}
               </div>
             </div>
 

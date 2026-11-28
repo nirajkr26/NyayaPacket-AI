@@ -161,6 +161,7 @@ export function CitizenDashboard() {
   const [editPriority, setEditPriority] = useState<CaseListItem["priority"]>("NORMAL");
   const [editIncidentDate, setEditIncidentDate] = useState("");
   const [editCity, setEditCity] = useState("");
+  const [editIsCustomCity, setEditIsCustomCity] = useState(false);
   const [editState, setEditState] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -1130,6 +1131,7 @@ export function CitizenDashboard() {
                   onChange={(e) => {
                     const nextState = e.target.value;
                     setEditState(nextState);
+                    setEditIsCustomCity(false);
                     const cities = INDIAN_STATE_CITIES[nextState] || [];
                     setEditCity(cities[0] || "");
                   }}
@@ -1148,8 +1150,20 @@ export function CitizenDashboard() {
                   aria-label="Edit City"
                   disabled={!editState}
                   className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs disabled:opacity-50"
-                  value={editCity}
-                  onChange={(e) => setEditCity(e.target.value)}
+                  value={
+                    editIsCustomCity || (editState && editCity && !(INDIAN_STATE_CITIES[editState] || []).includes(editCity))
+                      ? "__OTHER__"
+                      : editCity
+                  }
+                  onChange={(e) => {
+                    if (e.target.value === "__OTHER__") {
+                      setEditIsCustomCity(true);
+                      setEditCity("");
+                    } else {
+                      setEditIsCustomCity(false);
+                      setEditCity(e.target.value);
+                    }
+                  }}
                 >
                   {!editState ? (
                     <option value="">Select State first</option>
@@ -1161,12 +1175,19 @@ export function CitizenDashboard() {
                           {c}
                         </option>
                       ))}
-                      {editCity && !(INDIAN_STATE_CITIES[editState] || []).includes(editCity) && (
-                        <option value={editCity}>{editCity}</option>
-                      )}
+                      <option value="__OTHER__">Other (Enter City)</option>
                     </>
                   )}
                 </select>
+                {(editIsCustomCity || (editState && editCity && !(INDIAN_STATE_CITIES[editState] || []).includes(editCity))) && (
+                  <Input
+                    placeholder="Type your city or town..."
+                    value={editCity}
+                    onChange={(e) => setEditCity(e.target.value)}
+                    className="mt-1.5"
+                    autoFocus
+                  />
+                )}
               </div>
             </div>
 
