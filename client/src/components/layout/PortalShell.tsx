@@ -129,7 +129,12 @@ export function PortalShell({
         )}
       >
         {/* Brand Header */}
-        <div className="h-14 px-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
+        <div
+          className={cn(
+            "h-14 border-b border-border flex items-center shrink-0",
+            collapsed ? "px-3.5 justify-between md:px-2 md:justify-center" : "px-3.5 justify-between gap-2"
+          )}
+        >
           <Link
             to="/"
             className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -160,18 +165,20 @@ export function PortalShell({
             <X className="w-4 h-4" />
           </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setCollapsed((c) => !c)}
-            className="hidden md:inline-flex"
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-          >
-            {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-          </Button>
+          {!collapsed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setCollapsed(true)}
+              className="hidden md:inline-flex shrink-0"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              aria-expanded={true}
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </Button>
+          )}
         </div>
 
         {/* Navigation Links */}
@@ -270,6 +277,21 @@ export function PortalShell({
             >
               <Menu className="w-5 h-5" />
             </Button>
+
+            {collapsed && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setCollapsed(false)}
+                className="hidden md:inline-flex shrink-0"
+                title="Expand sidebar"
+                aria-label="Expand sidebar"
+                aria-expanded={false}
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </Button>
+            )}
 
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
               <Link to={breadcrumbBase.path} className="font-semibold hover:text-foreground transition-colors truncate">
