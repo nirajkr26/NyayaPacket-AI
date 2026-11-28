@@ -1,52 +1,19 @@
-# NyayaPacket AI — Implementation & Productionization Tracker
+# NyayaPacket AI — Deep Product Quality Upgrade Tracker
 
 ## Status Overview
-- **Approved Plan Date**: 2026-11-28
-- **Current Phase**: Phase 6: E2E Validation, Security & Productionization
-- **Repository Baseline**: Clean working tree on `main` branch.
+- **Deep Re-Engineering Date**: 2026-11-28
+- **Branch**: `main`
+- **Status**: Features 1–6 Deeply Re-Engineered & Verified
 
 ---
 
-## Phase Progress Matrix
+## Feature-by-Feature Deep Upgrade Matrix
 
-| Phase | Description | Status | Completed Tasks | Blockers / Regressions |
-| :--- | :--- | :--- | :--- | :--- |
-| **Baseline** | Initial git & build baseline | **DONE** | Clean git tree verified, build baseline confirmed | None |
-| **Phase 1** | DB Resilience, Caching & API Hardening | **DONE** | Added `withDbRetry` exponential backoff; Redis caching for `/categories` and `/admin/dashboard/metrics` | None |
-| **Phase 2** | Real-time Job Streaming via SSE | **DONE** | `GET /cases/:id/events` SSE stream with token auth; BullMQ workers publish live updates | None |
-| **Phase 3** | Statutory Engine & AI Output Hardening | **DONE** | Integrated statutory provisions mapping (CPA 2019, NI Act, Transfer of Property, BNS 2023) with Zod schemas | None |
-| **Phase 4** | Design System & UI Elevation | **DONE** | Enhanced Tailwind CSS tokens, dark mode palette, accessibility outlines, and court dossier print styles | None |
-| **Phase 5** | Citizen & Advocate Workspace Refinements | **DONE** | Verified responsive tabs, live SSE updates in EvidenceManager, and shared case lawyer view | None |
-| **Phase 6** | E2E Validation, Security & Productionization | **IN PROGRESS** | Running comprehensive backend test suite and production build verification | None |
-
----
-
-## Detailed Log of Implementation Batches
-
-### Phase 1: DB Resilience, Caching & API Hardening
-- **Completed**:
-  1. Added Prisma client retry & reconnection handling (`withDbRetry`) with exponential backoff on pool saturation (`P1001`, `P1008`, `P1017`, `pool_timeout`).
-  2. Implemented Redis caching for static dispute categories (`cache:categories:active`, 1h TTL) and administrative dashboard metrics (`cache:admin:dashboard:metrics`, 20s TTL).
-  3. All database queries in `/admin/dashboard/metrics` now resilient against transient connection drops.
-- **Git Commit**: `9ffd3a8`
-
-### Phase 2: Real-time Job Streaming via SSE
-- **Completed**:
-  1. Built `CaseEventsEmitter` (`server/src/services/events/caseEvents.ts`) for pub/sub event broadcasting.
-  2. Mounted `GET /api/v1/cases/:id/events` SSE endpoint authenticated with `canAccessCase`, heartbeats, and client disconnect handling.
-  3. Added query param `token` support in `authenticate.ts` for browser `EventSource` authorization.
-  4. BullMQ background workers (`ocrWorker`, `audioWorker`, `pdfWorker`, `aiAnalysisWorker`) broadcast `EVIDENCE_UPDATED`, `TIMELINE_UPDATED`, and `PACKET_UPDATED` events.
-  5. Connected `EventSource` in `client/src/components/citizen/EvidenceManager.tsx` to automatically refetch evidence on processing completion.
-- **Git Commit**: `8864f55`
-
-### Phase 3: Statutory Engine & AI Output Hardening
-- **Completed**:
-  1. Updated `CaseSummarySchema` in `aiProvider.ts` with structured `statutoryProvisions` array (`act`, `section`, `applicabilityNote`).
-  2. Augmented case intake and analysis prompts in `caseAnalysisService.ts` to mandate specific Indian legal statutes.
-- **Git Commit**: `608af02`
-
-### Phase 4 & 5: Design System & Workspace Refinements
-- **Completed**:
-  1. Upgraded CSS tokens in `client/src/index.css` with midnight dark mode, focus rings, and court dossier `@media print` formatting.
-  2. Verified Vite client compilation and TypeScript check.
-- **Git Commit**: `ffdf759`
+| Feature | Previous Weakness / Bug | Deep Upgrade Implemented | Git Commit |
+| :--- | :--- | :--- | :--- |
+| **1. Citizen Case Dashboard & Intake Wizard** | Card-soup layout, no edit/delete/archive, broken category slugs, missing `accessGrants` count, no action queue, no priority/draft persistence | Redesigned 2-column command workspace with Grid/Table toggle, 5-stage lifecycle progress, next recommended action CTAs, Action Queue with 1-click completion, Edit/Archive/Delete modals, and draft-persisted 4-step wizard with Indian States & Urgency | `f8bbff0` |
+| **2. Case Workspace, AI Interview & Statutory Brief** | `statements[0].compiledText` bug (rendered blank!), no UI for `statutoryProvisions` / `CASE_SUMMARY`, no party management UI, no `?tab=` URL sync, single-line chat input | Fixed `Statement.content` rendering + supplementary statements, built `CaseBriefPanel` for Indian statutory citations & risks, upgraded `InterviewChat` with multi-line input, `EN/HI` speech toggle, quick-reply chips & readiness checklist, added Party Management & workspace SSE sync | `a3bd0ab` |
+| **3. Evidence Vault & Processing Pipeline** | Single-file upload only, `createdAt` bug (rendered Invalid Date), no OCR reprocess UI, no delete/label edit, no inline file preview | Multi-file queue upload, fixed `uploadedAt` display, search & type filters, `PATCH`/`DELETE` evidence endpoints, Retry OCR button, and split-pane Inspector with live Image/PDF/Audio preview & Copy OCR Text | `aca6ad9` |
+| **4. Chronological Timeline & Court Dossier PDF** | Could not edit timeline event text/date ("Corrected" button was meaningless), no source linking on manual events, no bulk confirm, no in-browser PDF preview | Added Edit & Correct modal, Delete event, Evidence multi-select on manual events, progress bar + Bulk Confirm All, Dossier pre-flight checklist, and inline PDF `<iframe />` previewer | `af0065a` |
+| **5. Advocate Discovery, Consultations & Access Grants** | Directory forced users to `/cases/new?preferredLawyerId=...` (ignored existing cases), no citizen cancel consultation, no reschedule/response display, silent mutation errors | Added inline consultation booking modal in Directory for existing cases, `PATCH /consultations/:id/cancel`, `RESCHEDULE_REQUESTED` & `lawyerResponse` display, 1-click "Grant Case Access" shortcut | `ce002fc` |
+| **6. Advocate Portal & Shared Case Workspace** | Advocate workspace only had 3 tabs (no Brief, Evidence, or Court PDF access even when granted!), `LawyerDashboard` hardcoded "Bar Council Verified" | Extended `lawyerWorkspace.ts` to conditionally return Brief/Statements, Evidence, and Packets per `AccessGrant` scopes; rebuilt 6-tab `SharedCaseWorkspacePage` + live verification status on `LawyerDashboard` | *(current)* |
