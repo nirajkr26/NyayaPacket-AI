@@ -64,18 +64,28 @@ export function Navbar() {
             <Briefcase className="h-4 w-4 text-amber-500" />
             Find Advocate
           </Link>
-          <a
-            href="#features"
+          <Link
+            to="/#features"
+            onClick={() => {
+              if (window.location.pathname === "/") {
+                document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
+              }
+            }}
             className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
           >
             How it Works
-          </a>
-          <a
-            href="#faq"
+          </Link>
+          <Link
+            to="/#faq"
+            onClick={() => {
+              if (window.location.pathname === "/") {
+                document.getElementById("faq")?.scrollIntoView({ behavior: "smooth" });
+              }
+            }}
             className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
           >
             FAQ
-          </a>
+          </Link>
         </nav>
 
         {/* Action Controls */}

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
 import { Button } from "../../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../../components/ui/Card";
 import { Badge } from "../../components/ui/Badge";
@@ -10,51 +12,60 @@ import {
   ArrowRight,
   UploadCloud,
   CheckCircle2,
-  Users,
   Search,
   Lock,
   Sparkles,
   Building2,
   Briefcase,
-  AlertCircle,
   HelpCircle,
+  ChevronDown,
 } from "lucide-react";
 
 export function LandingPage() {
+  const { isAuthenticated, user } = useAuth();
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  const getPortalPath = () => {
+    if (!user) return "/register";
+    if (user.role === "ADMIN") return "/admin/dashboard";
+    if (user.role === "LAWYER") return "/lawyer/dashboard";
+    return "/dashboard";
+  };
+
   const categories = [
     {
       title: "Consumer Protection",
-      slug: "consumer-dispute",
+      slug: "consumer-complaints",
       desc: "Defective goods, e-commerce refunds, service deficiency, builder delays under CPA 2019.",
       tag: "Consumer Forum",
     },
     {
       title: "Tenancy & Rental Disputes",
-      slug: "tenancy-recovery",
+      slug: "tenant-landlord-disputes",
       desc: "Security deposit withholding, illegal eviction notice, maintenance disputes, rent agreement breach.",
       tag: "Rent Authority",
     },
     {
       title: "Employment & Salary Arrears",
-      slug: "employment-salary",
+      slug: "unpaid-wages",
       desc: "Unpaid dues, wrongful termination, gratuity withholding, maternity benefit denial.",
       tag: "Labour Court",
     },
     {
       title: "Cyber Fraud & Digital Theft",
-      slug: "cyber-fraud",
+      slug: "cyber",
       desc: "UPI phishing, unauthorized bank debits, credit card skimming, identity theft reports.",
       tag: "Cyber Cell / Police",
     },
     {
       title: "Family & Maintenance",
-      slug: "family-maintenance",
+      slug: "family",
       desc: "Maintenance claims, domestic protection, mutual settlement chronology, custody records.",
       tag: "Family Court",
     },
     {
       title: "Commercial Debt Recovery",
-      slug: "debt-recovery",
+      slug: "civil",
       desc: "Dishonoured cheques (NI Act Sec 138), unpaid vendor invoices, summary suits under Order 37.",
       tag: "Civil Court",
     },
@@ -112,9 +123,9 @@ export function LandingPage() {
           </p>
 
           <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link to="/register">
+            <Link to={getPortalPath()}>
               <Button size="lg" className="h-13 px-8 text-base bg-slate-900 text-white hover:bg-slate-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 font-bold shadow-xl shadow-slate-950/10">
-                Start Case Intake Free
+                {isAuthenticated ? "Open Portal Workspace" : "Start Case Intake Free"}
                 <ArrowRight className="h-5 w-5 ml-2" />
               </Button>
             </Link>
@@ -234,7 +245,13 @@ export function LandingPage() {
                   <CardDescription className="pt-1">{cat.desc}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Link to={`/register?category=${cat.slug}`}>
+                  <Link
+                    to={
+                      isAuthenticated && user?.role === "CITIZEN"
+                        ? `/dashboard/cases/new?category=${cat.slug}`
+                        : `/register?category=${cat.slug}`
+                    }
+                  >
                     <Button variant="ghost" size="sm" className="w-full justify-between text-amber-600 dark:text-amber-400 font-semibold p-0 hover:bg-transparent">
                       Initiate this Dispute <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -285,33 +302,49 @@ export function LandingPage() {
             </h2>
           </div>
 
-          <div className="space-y-6">
-            <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-              <h3 className="font-heading text-base font-bold text-slate-900 dark:text-white mb-2">
-                Is NyayaPacket AI giving me legal advice?
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                No. NyayaPacket AI is an objective factual organization and document indexing utility. It extracts dates, summarizes statements, and verifies file hashes. Formal legal advice and court representation are provided exclusively by Bar Council of India enrolled advocates whom you consult.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-              <h3 className="font-heading text-base font-bold text-slate-900 dark:text-white mb-2">
-                Who has access to my documents and evidence files?
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Only you. We enforce zero-trust multi-tenant isolation. No advocate can view your case until you explicitly send them a consultation request and issue an Access Grant. You can revoke access at any second with a single click. Even platform administrators are blocked from viewing your legal evidence binaries.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30">
-              <h3 className="font-heading text-base font-bold text-slate-900 dark:text-white mb-2">
-                What is a Tamper-Evident SHA-256 Hash?
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every generated PDF Case Packet and evidence upload is stamped with a unique cryptographic SHA-256 fingerprint. This guarantees that neither party can alter the dossier without invalidating the cryptographic checksum.
-              </p>
-            </div>
+          <div className="space-y-4">
+            {[
+              {
+                q: "Is NyayaPacket AI giving me legal advice?",
+                a: "No. NyayaPacket AI is an objective factual organization and document indexing utility. It extracts dates, summarizes statements, maps potential statutory sections for reference, and verifies file hashes. Formal legal advice and court representation are provided exclusively by Bar Council of India enrolled advocates whom you consult.",
+              },
+              {
+                q: "Who has access to my documents and evidence files?",
+                a: "Only you. We enforce zero-trust multi-tenant isolation. No advocate can view your case until you explicitly send them a consultation request and issue an Access Grant. You can revoke access at any second with a single click. Even platform administrators are blocked from viewing your legal evidence binaries.",
+              },
+              {
+                q: "What is a Tamper-Evident SHA-256 Hash?",
+                a: "Every generated PDF Case Packet and evidence upload is stamped with a unique cryptographic SHA-256 fingerprint. This guarantees that neither party can alter the dossier without invalidating the cryptographic checksum.",
+              },
+            ].map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="w-full p-5 flex items-center justify-between text-left gap-4"
+                  >
+                    <h3 className="font-heading text-base font-bold text-slate-900 dark:text-white">
+                      {faq.q}
+                    </h3>
+                    <ChevronDown
+                      className={`h-4 w-4 text-slate-500 shrink-0 transition-transform ${
+                        isOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-200/60 dark:border-slate-800/60 pt-3">
+                      {faq.a}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
