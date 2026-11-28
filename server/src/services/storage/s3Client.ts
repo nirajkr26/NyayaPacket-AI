@@ -1,4 +1,11 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  HeadBucketCommand,
+  CreateBucketCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
@@ -140,5 +147,19 @@ export async function getObjectBuffer(
   } catch (err: any) {
     logger.error({ err: err.message, storageKey }, "Failed to fetch object buffer from S3");
     return null;
+  }
+}
+
+export async function ensureS3BucketExists(): Promise<void> {
+  if (env.NODE_ENV === "test") return;
+  try {
+    await s3Client.send(new HeadBucketCommand({ Bucket: BUCKET_NAME }));
+  } catch {
+    try {
+      await s3Client.send(new CreateBucketCommand({ Bucket: BUCKET_NAME }));
+      logger.info({ bucket: BUCKET_NAME }, "Created S3 bucket on startup");
+    } catch (err: any) {
+      logger.warn({ err: err.message, bucket: BUCKET_NAME }, "Could not auto-create S3 bucket on startup");
+    }
   }
 }

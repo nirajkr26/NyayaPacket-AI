@@ -3,6 +3,7 @@ import { env } from "./config/env.js";
 import { logger } from "./utils/logger.js";
 import { checkDbConnection, prisma } from "./lib/prisma.js";
 import { checkRedisConnection, redis } from "./lib/redis.js";
+import { ensureS3BucketExists } from "./services/storage/s3Client.js";
 
 async function bootstrap() {
   logger.info({ env: env.NODE_ENV, port: env.PORT }, "Starting NyayaPacket AI Backend...");
@@ -24,6 +25,8 @@ async function bootstrap() {
   } else {
     logger.info({ latencyMs: redisResult.latencyMs }, "Upstash Redis connection verified");
   }
+
+  await ensureS3BucketExists();
 
   const server = app.listen(env.PORT, () => {
     logger.info(`🚀 NyayaPacket AI API Server listening on port ${env.PORT}`);

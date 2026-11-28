@@ -2,8 +2,13 @@
 set -e
 
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  echo "🔄 Running Prisma database migrations..."
-  bunx prisma migrate deploy
+  if [ -d "prisma/migrations" ] && [ "$(ls -A prisma/migrations 2>/dev/null)" ]; then
+    echo "🔄 Running Prisma database migrations..."
+    bunx prisma migrate deploy
+  else
+    echo "🔄 Syncing Prisma schema to database (prisma db push)..."
+    bunx prisma db push --skip-generate
+  fi
 fi
 
 if [ "${RUN_DEMO_SEED:-false}" = "true" ]; then

@@ -1,17 +1,15 @@
-FROM oven/bun:1.2-alpine
+FROM oven/bun:1.2-slim
 
-# Install Chromium dependencies for Puppeteer PDF rendering and curl for healthchecks
-RUN apk add --no-cache \
+# Install Chromium for Puppeteer PDF rendering, OpenSSL for Prisma, and curl for healthchecks
+RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
-    nss \
-    freetype \
-    harfbuzz \
     ca-certificates \
-    ttf-freefont \
-    curl
+    curl \
+    openssl \
+    && rm -rf /var/lib/apt/lists/*
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 WORKDIR /app
 
