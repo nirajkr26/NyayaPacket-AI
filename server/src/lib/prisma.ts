@@ -7,6 +7,44 @@ declare global {
   var prismaGlobal: PrismaClient | undefined;
 }
 
+/**
+ * Execute a database operation with exponential backoff retry
+ * Specifically handles Neon Serverless pool connection timeouts and transient network disconnections
+ */
+export async function withDbRetry<T>(
+  operation: (client: PrismaClient) => Promise<T>,
+  maxRetries: number = 3,
+  baseDelayMs: number = 300
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await operation(prisma);
+    } catch (error: any) {
+      attempt++;
+      const isTransient =
+        error?.code === "P1001" || // Can't reach database server
+        error?.code === "P1008" || // Operations timed out
+        error?.code === "P1017" || // Server closed the connection
+        error?.message?.includes("Can't reach database server") ||
+        error?.message?.includes("pool_timeout") ||
+        error?.message?.includes("Connection pool timeout") ||
+        error?.message?.includes("terminating connection due to administrator command");
+
+      if (!isTransient || attempt >= maxRetries) {
+        throw error;
+      }
+
+      const delay = baseDelayMs * Math.pow(2, attempt - 1) + Math.random() * 100;
+      logger.warn(
+        { attempt, maxRetries, delayMs: Math.round(delay), error: error.message },
+        "Transient database connection error encountered, retrying operation"
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
 export const prisma: PrismaClient =
   globalThis.prismaGlobal ??
   new PrismaClient({

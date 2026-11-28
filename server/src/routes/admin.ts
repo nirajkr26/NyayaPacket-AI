@@ -4,7 +4,8 @@ import { UserRole } from "@prisma/client";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireAdmin } from "../middleware/rbac.js";
 import { sendError, sendSuccess } from "../utils/response.js";
-import { prisma } from "../lib/prisma.js";
+import { prisma, withDbRetry } from "../lib/prisma.js";
+import { redis } from "../lib/redis.js";
 import { logAuditEvent } from "../services/audit/auditLogger.js";
 import { evidenceQueue } from "../queues/evidenceQueue.js";
 import { aiAnalysisQueue } from "../queues/aiAnalysisQueue.js";
@@ -21,12 +22,27 @@ const userStatusSchema = z.object({
   reason: z.string().optional(),
 });
 
+const ADMIN_METRICS_CACHE_KEY = "cache:admin:dashboard:metrics";
+const ADMIN_METRICS_CACHE_TTL_SEC = 20; // 20 seconds TTL
+
 /**
  * GET /api/v1/admin/dashboard/metrics
  * System-wide statistics across users, cases, consultations, and packets
  */
 adminRouter.get("/dashboard/metrics", async (_req, res) => {
   try {
+    // 1. Try Redis cache if outside test environment
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        const cached = await redis.get(ADMIN_METRICS_CACHE_KEY);
+        if (cached) {
+          return sendSuccess(res, JSON.parse(cached), "Metrics retrieved successfully (cached)");
+        }
+      } catch {
+        // Fall back to DB
+      }
+    }
+
     const [
       totalUsers,
       citizensCount,
@@ -39,21 +55,23 @@ adminRouter.get("/dashboard/metrics", async (_req, res) => {
       consultationsByStatus,
       totalPackets,
       lawyerVerifications,
-    ] = await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { role: UserRole.CITIZEN } }),
-      prisma.user.count({ where: { role: UserRole.LAWYER } }),
-      prisma.user.count({ where: { role: UserRole.ADMIN } }),
-      prisma.user.count({ where: { isActive: true } }),
-      prisma.case.count(),
-      prisma.case.groupBy({ by: ["status"], _count: { id: true } }),
-      prisma.consultationRequest.count(),
-      prisma.consultationRequest.groupBy({ by: ["status"], _count: { id: true } }),
-      prisma.packetGeneration.count(),
-      prisma.lawyerProfile.groupBy({ by: ["verificationStatus"], _count: { id: true } }),
-    ]);
+    ] = await withDbRetry((client) =>
+      Promise.all([
+        client.user.count(),
+        client.user.count({ where: { role: UserRole.CITIZEN } }),
+        client.user.count({ where: { role: UserRole.LAWYER } }),
+        client.user.count({ where: { role: UserRole.ADMIN } }),
+        client.user.count({ where: { isActive: true } }),
+        client.case.count(),
+        client.case.groupBy({ by: ["status"], _count: { id: true } }),
+        client.consultationRequest.count(),
+        client.consultationRequest.groupBy({ by: ["status"], _count: { id: true } }),
+        client.packetGeneration.count(),
+        client.lawyerProfile.groupBy({ by: ["verificationStatus"], _count: { id: true } }),
+      ])
+    );
 
-    return sendSuccess(res, {
+    const payload = {
       users: {
         total: totalUsers,
         citizens: citizensCount,
@@ -78,7 +96,17 @@ adminRouter.get("/dashboard/metrics", async (_req, res) => {
       lawyerVerifications: Object.fromEntries(
         lawyerVerifications.map((l) => [l.verificationStatus, l._count.id])
       ),
-    });
+    };
+
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        await redis.setex(ADMIN_METRICS_CACHE_KEY, ADMIN_METRICS_CACHE_TTL_SEC, JSON.stringify(payload));
+      } catch {
+        // Silent error
+      }
+    }
+
+    return sendSuccess(res, payload);
   } catch (err: any) {
     return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
   }
