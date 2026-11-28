@@ -213,6 +213,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (customEmail) localStorage.setItem("nyayapacket_auth_email", customEmail);
 
       const callbackURL = `${window.location.origin}/auth/callback?role=${encodeURIComponent(role)}`;
+
+      // Call Neon Better Auth directly from browser with credentials:"include" so the
+      // __Secure-neon-auth.session_challenge cookie is stored in the browser for /get-session.
+      const authBase = (
+        import.meta.env.VITE_AUTH_URL ||
+        "https://ep-empty-butterfly-b30wnp3m.neonauth.c-4.ap-southeast-1.aws.neon.tech/neondb/auth"
+      ).replace(/\/+$/, "");
+
+      try {
+        const directRes = await fetch(`${authBase}/sign-in/social`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            provider: "google",
+            callbackURL,
+          }),
+        });
+        if (directRes.ok) {
+          const directData = await directRes.json();
+          if (directData?.url) {
+            window.location.href = directData.url;
+            return;
+          }
+        }
+      } catch {
+        // Fall through to backend /auth/google-url fallback
+      }
+
       const res = await api.post<{ url: string; redirect: boolean }>("/auth/google-url", {
         callbackURL,
         role,
