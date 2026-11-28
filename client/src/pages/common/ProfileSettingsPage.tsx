@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { Input } from "../../components/ui/Input";
 import { Textarea } from "../../components/ui/Textarea";
+import { ImageCropDialog } from "../../components/ui/ImageCropDialog";
 import { INDIAN_STATES_UTS, INDIAN_STATE_CITIES } from "../../lib/indianLocations";
 
 interface PracticeArea {
@@ -43,6 +44,9 @@ export function ProfileSettingsPage() {
   const [phoneDigits, setPhoneDigits] = useState(() => extractIndianDigits(user?.phone));
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
+  const [cropFileName, setCropFileName] = useState<string>("avatar.jpg");
 
   // Lawyer chamber fields (only active when user.role === "LAWYER")
   const [city, setCity] = useState("");
@@ -129,7 +133,12 @@ export function ProfileSettingsPage() {
     },
     onSuccess: async () => {
       await refreshUser();
-      showSuccess("Profile picture updated.");
+      setCropDialogOpen(false);
+      if (cropImageSrc) {
+        URL.revokeObjectURL(cropImageSrc);
+        setCropImageSrc(null);
+      }
+      showSuccess("Profile picture cropped and updated.");
     },
     onError: (err: any) => setErrorMsg(err?.message || "Failed to upload profile photo."),
   });
@@ -291,7 +300,19 @@ export function ProfileSettingsPage() {
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) uploadAvatarMutation.mutate(file);
+                if (file) {
+                  if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+                    setErrorMsg("Please choose a PNG, JPG, or WEBP image.");
+                  } else if (file.size > 10 * 1024 * 1024) {
+                    setErrorMsg("Source image must be under 10 MB.");
+                  } else {
+                    setErrorMsg(null);
+                    if (cropImageSrc) URL.revokeObjectURL(cropImageSrc);
+                    setCropImageSrc(URL.createObjectURL(file));
+                    setCropFileName(file.name);
+                    setCropDialogOpen(true);
+                  }
+                }
                 e.target.value = "";
               }}
             />
@@ -602,6 +623,21 @@ export function ProfileSettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      <ImageCropDialog
+        open={cropDialogOpen}
+        imageSrc={cropImageSrc}
+        fileName={cropFileName}
+        isUploading={uploadAvatarMutation.isPending}
+        onOpenChange={(open) => {
+          setCropDialogOpen(open);
+          if (!open && cropImageSrc) {
+            URL.revokeObjectURL(cropImageSrc);
+            setCropImageSrc(null);
+          }
+        }}
+        onConfirm={(croppedFile) => uploadAvatarMutation.mutate(croppedFile)}
+      />
     </div>
   );
 }
