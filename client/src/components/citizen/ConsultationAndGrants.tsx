@@ -21,7 +21,8 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
+import { Skeleton } from "../ui/Skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/Dialog";
 import { formatDate, formatDateTime, getMinDateTimeLocal } from "../../lib/utils";
 
 interface AccessGrant {
@@ -200,50 +201,56 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
     },
   });
 
+  const selectClassName =
+    "w-full h-10 px-3 rounded-lg border border-input bg-card text-foreground text-xs shadow-2xs transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-accent/20";
+
   return (
     <div className="space-y-8">
       {actionError && (
-        <div className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-center gap-2"
+        >
+          <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
         </div>
       )}
 
       {/* SECTION 1: SCOPED ACCESS GRANTS */}
-      <Card className="glass-card border-border">
-        <CardHeader className="pb-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-primary" /> Scoped Case Access Grants
-                </CardTitle>
-                <Badge variant="accent" className="text-[10px]">
-                  Zero-Trust Enforcement
-                </Badge>
-              </div>
-              <CardDescription className="text-xs text-muted-foreground">
-                Authorize specific verified advocates to review your dossier. You can revoke access immediately at any
-                second.
-              </CardDescription>
-            </div>
-
+      <Card>
+        <CardHeader
+          bordered
+          className="pb-4 mb-4"
+          action={
             <Button
               variant="default"
               size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={() => setShowGrantModal(true)}
-              className="text-xs gap-1.5 font-bold"
             >
-              <Plus className="w-3.5 h-3.5" /> Issue Scoped Grant
+              Issue Scoped Grant
             </Button>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span>Scoped Case Access Grants</span>
+            </CardTitle>
+            <Badge variant="accent" size="sm" dot>
+              Zero-Trust Enforcement
+            </Badge>
           </div>
+          <CardDescription>
+            Authorize specific verified advocates to review your dossier. You can revoke access immediately at any second.
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
           {grantsLoading ? (
-            <div className="h-20 bg-muted/30 rounded-xl animate-pulse" />
+            <Skeleton variant="card" className="h-20 w-full" />
           ) : !grants || grants.length === 0 ? (
-            <div className="p-6 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
+            <div className="p-6 text-center border border-dashed border-border rounded-xl bg-muted/25 text-xs text-muted-foreground">
               No access grants issued for this case. Your records are completely private to you.
             </div>
           ) : (
@@ -257,63 +264,63 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                   <div
                     key={grant.id}
                     className={`p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isActive ? "bg-card border-border shadow-xs" : "bg-muted/20 border-border/50 opacity-60"
+                      isActive ? "bg-card border-border shadow-2xs" : "bg-muted/25 border-border/50 opacity-65"
                     }`}
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-foreground">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-heading font-bold text-xs text-foreground">
                           {grant.lawyer?.user?.fullName || "Advocate"}
                         </span>
                         <span className="font-mono text-[10px] text-muted-foreground">
                           ({grant.lawyer?.barCouncilNumber})
                         </span>
                         {isActive ? (
-                          <Badge variant="success" className="text-[9px]">
+                          <Badge variant="success" size="sm" dot>
                             Active Grant
                           </Badge>
                         ) : isRevoked ? (
-                          <Badge variant="destructive" className="text-[9px]">
+                          <Badge variant="destructive" size="sm">
                             Revoked
                           </Badge>
                         ) : (
-                          <Badge variant="secondary" className="text-[9px]">
+                          <Badge variant="secondary" size="sm">
                             Expired
                           </Badge>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
                         <span>Scopes:</span>
                         {grant.canViewSummary && (
-                          <Badge variant="outline" className="text-[9px]">
+                          <Badge variant="outline" size="sm">
                             Summary
                           </Badge>
                         )}
                         {grant.canViewEvidence && (
-                          <Badge variant="outline" className="text-[9px]">
+                          <Badge variant="outline" size="sm">
                             Evidence
                           </Badge>
                         )}
                         {grant.canDownload && (
-                          <Badge variant="outline" className="text-[9px]">
+                          <Badge variant="outline" size="sm">
                             Download PDF
                           </Badge>
                         )}
-                        <span>•</span>
+                        <span aria-hidden="true">•</span>
                         <span>Expires {formatDate(grant.expiresAt)}</span>
                       </div>
                     </div>
 
                     {isActive && (
                       <Button
-                        variant="destructive"
+                        variant="destructive-outline"
                         size="sm"
-                        className="h-8 text-xs gap-1 font-semibold"
+                        leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                         onClick={() => revokeGrantMutation.mutate(grant.id)}
                         isLoading={revokeGrantMutation.isPending}
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> Revoke Access
+                        Revoke Access
                       </Button>
                     )}
                   </div>
@@ -325,81 +332,82 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
       </Card>
 
       {/* SECTION 2: CONSULTATION SESSIONS */}
-      <Card className="glass-card border-border">
-        <CardHeader className="pb-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Consultation Sessions
-              </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground">
-                Request and track video calls or in-person advisory sessions with accredited legal practitioners.
-              </CardDescription>
-            </div>
-
+      <Card>
+        <CardHeader
+          bordered
+          className="pb-4 mb-4"
+          action={
             <Button
               variant="outline"
               size="sm"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={() => setShowConsultModal(true)}
-              className="text-xs gap-1.5 font-bold"
             >
-              <Plus className="w-3.5 h-3.5" /> Book Consultation
+              Book Consultation
             </Button>
-          </div>
+          }
+        >
+          <CardTitle className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span>Consultation Sessions</span>
+          </CardTitle>
+          <CardDescription>
+            Request and track video calls or in-person advisory sessions with accredited legal practitioners.
+          </CardDescription>
         </CardHeader>
 
         <CardContent>
           {consultsLoading ? (
-            <div className="h-20 bg-muted/30 rounded-xl animate-pulse" />
+            <Skeleton variant="card" className="h-24 w-full" />
           ) : !consultations || consultations.length === 0 ? (
-            <div className="p-6 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
-              No consultations scheduled for this matter. Click "Book Consultation" above to connect with an advocate.
+            <div className="p-6 text-center border border-dashed border-border rounded-xl bg-muted/25 text-xs text-muted-foreground">
+              No consultations scheduled for this matter. Click &ldquo;Book Consultation&rdquo; above to connect with an advocate.
             </div>
           ) : (
             <div className="space-y-3">
               {consultations.map((c) => (
                 <div
                   key={c.id}
-                  className="p-4 rounded-xl border border-border bg-card space-y-3"
+                  className="p-4 rounded-xl border border-border bg-card space-y-3 shadow-2xs"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-heading font-bold text-xs text-foreground">
                         {c.lawyer?.user?.fullName || "Advocate"}
                       </span>
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" size="sm">
                         {c.mode === "ONLINE" ? "Video Consultation" : "In-Person Meeting"}
                       </Badge>
                     </div>
 
                     <div className="flex items-center gap-2">
                       {c.status === "ACCEPTED" ? (
-                        <Badge variant="success" className="text-[10px]">
-                          <CheckCircle2 className="w-3 h-3 mr-1" /> Accepted
+                        <Badge variant="success" size="sm" dot>
+                          Accepted
                         </Badge>
                       ) : c.status === "DECLINED" ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          <XCircle className="w-3 h-3 mr-1" /> Declined
+                        <Badge variant="destructive" size="sm">
+                          Declined
                         </Badge>
                       ) : c.status === "RESCHEDULE_REQUESTED" ? (
-                        <Badge variant="warning" className="text-[10px]">
-                          <Clock className="w-3 h-3 mr-1" /> Reschedule Proposed
+                        <Badge variant="warning" size="sm" dot>
+                          Reschedule Proposed
                         </Badge>
                       ) : (c.status as string) === "CANCELLED" ? (
-                        <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                        <Badge variant="neutral" size="sm">
                           Cancelled
                         </Badge>
                       ) : (
-                        <Badge variant="accent" className="text-[10px]">
-                          <Clock className="w-3 h-3 mr-1" /> Awaiting Advocate Response
+                        <Badge variant="accent" size="sm" dot>
+                          Awaiting Advocate Response
                         </Badge>
                       )}
 
                       {(c.status === "PENDING" || c.status === "RESCHEDULE_REQUESTED") && (
                         <Button
                           variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-[11px] text-destructive hover:bg-destructive/10"
+                          size="xs"
+                          className="text-destructive hover:bg-destructive/10"
                           onClick={() => cancelConsultMutation.mutate(c.id)}
                           isLoading={cancelConsultMutation.isPending}
                         >
@@ -410,57 +418,59 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                   </div>
 
                   {c.citizenMessage && (
-                    <p className="text-xs text-muted-foreground bg-muted/30 p-2.5 rounded-lg italic">
-                      "{c.citizenMessage}"
+                    <p className="text-xs text-muted-foreground bg-muted/35 p-2.5 rounded-lg italic leading-relaxed">
+                      &ldquo;{c.citizenMessage}&rdquo;
                     </p>
                   )}
 
                   {c.lawyerResponse && (
-                    <div className="text-xs text-foreground bg-primary/5 border border-primary/15 p-2.5 rounded-lg">
+                    <div className="text-xs text-foreground border border-border border-l-2 border-l-accent bg-muted/30 p-2.5 rounded-lg">
                       <span className="font-semibold">Advocate Note: </span>
                       {c.lawyerResponse}
                     </div>
                   )}
 
                   {c.status === "ACCEPTED" && (
-                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs space-y-2">
+                    <div className="p-3.5 rounded-xl bg-emerald-500/8 border border-emerald-500/25 text-xs space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="font-bold text-foreground flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                           Session Confirmed
                         </span>
                         <Button
                           variant="outline"
-                          size="sm"
-                          className="h-7 text-[11px] gap-1"
+                          size="xs"
+                          leftIcon={<KeyRound className="w-3 h-3" />}
                           onClick={() => {
                             setGrantLawyerId(c.lawyerProfileId);
                             setShowGrantModal(true);
                           }}
                         >
-                          <KeyRound className="w-3 h-3" /> Grant Case Access
+                          Grant Case Access
                         </Button>
                       </div>
                       {c.scheduledAt && (
-                        <p className="text-muted-foreground">
+                        <p className="text-muted-foreground tabular-nums">
                           Scheduled Time: <strong className="text-foreground">{formatDateTime(c.scheduledAt)}</strong>
                         </p>
                       )}
                       {c.meetingLink && (
-                        <div className="pt-1">
+                        <div className="pt-0.5">
                           <a
                             href={c.meetingLink}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 font-bold text-accent hover:underline text-xs"
                           >
-                            <Video className="w-3.5 h-3.5" /> Join Secure Video Meeting Room <ExternalLink className="w-3 h-3" />
+                            <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Join Secure Video Meeting Room</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
                           </a>
                         </div>
                       )}
                       {c.location && (
                         <p className="text-muted-foreground flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" /> {c.location}
+                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> {c.location}
                         </p>
                       )}
                     </div>
@@ -482,12 +492,14 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 my-2">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Select Verified Advocate *</label>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-foreground">
+                Select Verified Advocate <span className="text-destructive">*</span>
+              </label>
               <select
                 aria-label="Select Verified Advocate"
-                className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                className={selectClassName}
                 value={grantLawyerId}
                 onChange={(e) => setGrantLawyerId(e.target.value)}
               >
@@ -500,16 +512,16 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
               </select>
             </div>
 
-            <div className="space-y-2 p-3 rounded-xl bg-muted/40 border border-border">
+            <div className="space-y-2 p-3.5 rounded-xl bg-muted/40 border border-border">
               <span className="text-xs font-bold text-foreground block">Granular Permission Scopes:</span>
               <label className="flex items-center gap-2 text-xs cursor-pointer">
                 <input
                   type="checkbox"
                   checked={canViewSummary}
                   onChange={(e) => setCanViewSummary(e.target.checked)}
-                  className="rounded border-input text-primary"
+                  className="rounded border-input accent-accent"
                 />
-                <span>Allow Viewing Case Overview & AI Synthesized Claims</span>
+                <span>Allow Viewing Case Overview &amp; AI Synthesized Claims</span>
               </label>
 
               <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -517,9 +529,9 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                   type="checkbox"
                   checked={canViewEvidence}
                   onChange={(e) => setCanViewEvidence(e.target.checked)}
-                  className="rounded border-input text-primary"
+                  className="rounded border-input accent-accent"
                 />
-                <span>Allow Viewing Extracted Evidence & OCR Documents</span>
+                <span>Allow Viewing Extracted Evidence &amp; OCR Documents</span>
               </label>
 
               <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -527,25 +539,23 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                   type="checkbox"
                   checked={canDownload}
                   onChange={(e) => setCanDownload(e.target.checked)}
-                  className="rounded border-input text-primary"
+                  className="rounded border-input accent-accent"
                 />
                 <span>Allow Downloading Court PDF Dossier</span>
               </label>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Access Validity (Days)</label>
-              <Input
-                type="number"
-                min="1"
-                max="90"
-                value={expiresInDays}
-                onChange={(e) => setExpiresInDays(parseInt(e.target.value, 10))}
-              />
-            </div>
+            <Input
+              label="Access Validity (Days)"
+              type="number"
+              min="1"
+              max="90"
+              value={expiresInDays}
+              onChange={(e) => setExpiresInDays(parseInt(e.target.value, 10))}
+            />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowGrantModal(false)}>
               Cancel
             </Button>
@@ -555,11 +565,10 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
               disabled={!grantLawyerId}
               onClick={() => createGrantMutation.mutate()}
               isLoading={createGrantMutation.isPending}
-              className="font-bold"
             >
-              Sign & Issue Grant
+              Sign &amp; Issue Grant
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -573,12 +582,14 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 my-2">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Select Advocate *</label>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-foreground">
+                Select Advocate <span className="text-destructive">*</span>
+              </label>
               <select
                 aria-label="Select Advocate"
-                className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                className={selectClassName}
                 value={consultLawyerId}
                 onChange={(e) => setConsultLawyerId(e.target.value)}
               >
@@ -591,12 +602,12 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Consultation Mode</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-foreground">Consultation Mode</label>
                 <select
                   aria-label="Consultation Mode"
-                  className="w-full h-10 px-3 rounded-lg border border-input bg-background text-foreground text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                  className={selectClassName}
                   value={consultMode}
                   onChange={(e) => setConsultMode(e.target.value as "ONLINE" | "IN_PERSON")}
                 >
@@ -605,29 +616,25 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Preferred Date & Time</label>
-                <Input
-                  type="datetime-local"
-                  min={getMinDateTimeLocal()}
-                  value={consultPreferredAt}
-                  onChange={(e) => setConsultPreferredAt(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Intake Note / Message</label>
-              <Textarea
-                placeholder="Briefly mention key questions or immediate relief you require (e.g. need urgent stay notice drafted)..."
-                rows={3}
-                value={consultMessage}
-                onChange={(e) => setConsultMessage(e.target.value)}
+              <Input
+                label="Preferred Date & Time"
+                type="datetime-local"
+                min={getMinDateTimeLocal()}
+                value={consultPreferredAt}
+                onChange={(e) => setConsultPreferredAt(e.target.value)}
               />
             </div>
+
+            <Textarea
+              label="Intake Note / Message"
+              placeholder="Briefly mention key questions or immediate relief you require (e.g. need urgent stay notice drafted)..."
+              rows={3}
+              value={consultMessage}
+              onChange={(e) => setConsultMessage(e.target.value)}
+            />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowConsultModal(false)}>
               Cancel
             </Button>
@@ -637,11 +644,10 @@ export function ConsultationAndGrants({ caseId }: { caseId: string }) {
               disabled={!consultLawyerId}
               onClick={() => requestConsultMutation.mutate()}
               isLoading={requestConsultMutation.isPending}
-              className="font-bold"
             >
               Submit Consultation Request
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -21,7 +21,8 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
+import { Skeleton } from "../ui/Skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/Dialog";
 import { formatDate, cn } from "../../lib/utils";
 import type { EvidenceItem } from "./EvidenceManager";
 
@@ -295,115 +296,126 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
   return (
     <div className="space-y-5">
       {/* Top Controls Banner */}
-      <div className="p-5 rounded-2xl border border-border bg-card space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-base font-bold text-foreground">Chronological Timeline & Provenance</h3>
-              {isFormallyVerified ? (
-                <Badge variant="success" className="text-[10px]">
-                  <ShieldCheck className="w-3 h-3 mr-1" /> Formally Certified (v{verifications[0].snapshotVersion})
-                </Badge>
-              ) : (
-                <Badge variant="warning" className="text-[10px]">
-                  Verification Pending
-                </Badge>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Verify, edit, or add dated factual events linked to your evidence vault before sealing your court dossier.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => analyzeMutation.mutate()}
-              isLoading={analyzeMutation.isPending}
-              className="text-xs gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-accent" /> AI Synthesize
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowAddModal(true)}
-              className="text-xs gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Event
-            </Button>
-
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setShowVerifyModal(true)}
-              disabled={stats.total === 0}
-              className="text-xs gap-1.5 font-bold shadow-sm"
-            >
-              <FileCheck className="w-3.5 h-3.5" /> Certify Case Facts
-            </Button>
-          </div>
-        </div>
-
-        {/* Verification Progress & Filter Strip */}
-        {stats.total > 0 && (
-          <div className="pt-3 border-t border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 flex-1 max-w-md">
-              <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${Math.round((stats.verified / stats.total) * 100)}%` }}
-                />
+      <Card>
+        <CardContent className="p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-heading text-base font-bold text-foreground">
+                  Chronological Timeline &amp; Provenance
+                </h3>
+                {isFormallyVerified ? (
+                  <Badge variant="success" size="sm" dot>
+                    Formally Certified (v{verifications[0].snapshotVersion})
+                  </Badge>
+                ) : (
+                  <Badge variant="warning" size="sm" dot>
+                    Verification Pending
+                  </Badge>
+                )}
               </div>
-              <span className="text-xs font-semibold text-foreground shrink-0">
-                {stats.verified}/{stats.total} verified
-              </span>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Verify, edit, or add dated factual events linked to your evidence vault before sealing your court dossier.
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(["ALL", "UNVERIFIED", "CITIZEN_CONFIRMED", "DISPUTED"] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors",
-                    statusFilter === st
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-background border-border text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {st === "ALL"
-                    ? "All"
-                    : st === "UNVERIFIED"
-                    ? `Unverified (${stats.unverifiedIds.length})`
-                    : st === "CITIZEN_CONFIRMED"
-                    ? "Confirmed"
-                    : `Disputed (${stats.disputed})`}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Sparkles className="w-3.5 h-3.5 text-accent" />}
+                onClick={() => analyzeMutation.mutate()}
+                isLoading={analyzeMutation.isPending}
+              >
+                AI Synthesize
+              </Button>
 
-              {stats.unverifiedIds.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 px-2.5 text-[11px] gap-1 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"
-                  onClick={() => confirmAllMutation.mutate(stats.unverifiedIds)}
-                  isLoading={confirmAllMutation.isPending}
-                >
-                  <CheckCheck className="w-3.5 h-3.5" /> Confirm All ({stats.unverifiedIds.length})
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={() => setShowAddModal(true)}
+              >
+                Add Event
+              </Button>
+
+              <Button
+                variant="default"
+                size="sm"
+                leftIcon={<FileCheck className="w-3.5 h-3.5" />}
+                onClick={() => setShowVerifyModal(true)}
+                disabled={stats.total === 0}
+              >
+                Certify Case Facts
+              </Button>
             </div>
           </div>
-        )}
-      </div>
+
+          {/* Verification Progress & Filter Strip */}
+          {stats.total > 0 && (
+            <div className="pt-3.5 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 flex-1 max-w-md">
+                <div
+                  role="progressbar"
+                  aria-valuenow={stats.verified}
+                  aria-valuemin={0}
+                  aria-valuemax={stats.total}
+                  aria-label="Timeline verification progress"
+                  className="flex-1 h-2 rounded-full bg-muted overflow-hidden"
+                >
+                  <div
+                    className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                    style={{ width: `${Math.round((stats.verified / stats.total) * 100)}%` }}
+                  />
+                </div>
+                <span className="text-xs font-semibold text-foreground shrink-0 tabular-nums">
+                  {stats.verified}/{stats.total} verified
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter timeline events">
+                {(["ALL", "UNVERIFIED", "CITIZEN_CONFIRMED", "DISPUTED"] as const).map((st) => (
+                  <Button
+                    key={st}
+                    type="button"
+                    size="xs"
+                    variant={statusFilter === st ? "default" : "outline"}
+                    onClick={() => setStatusFilter(st)}
+                  >
+                    {st === "ALL"
+                      ? "All"
+                      : st === "UNVERIFIED"
+                      ? `Unverified (${stats.unverifiedIds.length})`
+                      : st === "CITIZEN_CONFIRMED"
+                      ? "Confirmed"
+                      : `Disputed (${stats.disputed})`}
+                  </Button>
+                ))}
+
+                {stats.unverifiedIds.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="text-emerald-600 dark:text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/10"
+                    leftIcon={<CheckCheck className="w-3.5 h-3.5" />}
+                    onClick={() => confirmAllMutation.mutate(stats.unverifiedIds)}
+                    isLoading={confirmAllMutation.isPending}
+                  >
+                    Confirm All ({stats.unverifiedIds.length})
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {actionError && (
-        <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
         </div>
       )}
@@ -411,20 +423,20 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
       {/* Timeline Stream */}
       {isLoading ? (
         <div className="space-y-3">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="h-20 rounded-xl bg-muted/40 border border-border animate-pulse" />
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} variant="card" className="h-24 w-full" />
           ))}
         </div>
       ) : filteredEvents.length === 0 ? (
-        <Card className="p-10 text-center border-dashed border-border space-y-4">
-          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto">
-            <Calendar className="w-6 h-6" />
+        <Card variant="muted" className="p-10 text-center border-dashed space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary dark:bg-accent/15 dark:text-accent flex items-center justify-center mx-auto">
+            <Calendar className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h4 className="text-sm font-bold text-foreground">
+            <h4 className="font-heading text-sm font-bold text-foreground">
               {stats.total > 0 ? "No Events Match Filter" : "No Timeline Events Synthesized Yet"}
             </h4>
-            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
               {stats.total > 0
                 ? "Switch filter back to All to inspect all chronological events."
                 : 'Click "AI Synthesize" to extract dated facts from your statements and evidence, or add an event manually.'}
@@ -434,50 +446,51 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
             <Button
               variant="default"
               size="sm"
+              leftIcon={<Sparkles className="w-4 h-4" />}
               onClick={() => analyzeMutation.mutate()}
               isLoading={analyzeMutation.isPending}
-              className="gap-2"
             >
-              <Sparkles className="w-4 h-4" /> Synthesize Timeline via AI
+              Synthesize Timeline via AI
             </Button>
           )}
         </Card>
       ) : (
-        <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-border">
+        <div className="relative pl-7 space-y-4 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-border">
           {filteredEvents.map((event, idx) => (
             <div key={event.id} className="relative group">
-              <div className="absolute -left-6 top-2 w-5 h-5 rounded-full bg-background border-2 border-primary flex items-center justify-center text-[10px] font-bold text-primary">
+              <div className="absolute -left-7 top-3 w-5 h-5 rounded-full bg-card border-2 border-accent flex items-center justify-center text-[10px] font-bold text-foreground tabular-nums shadow-2xs">
                 {idx + 1}
               </div>
 
-              <Card className="border-border bg-card hover:border-primary/40 transition-all">
+              <Card className="hover:border-foreground/20">
                 <CardContent className="p-4 sm:p-5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-foreground">{event.title}</span>
+                      <span className="font-heading font-bold text-sm text-foreground">{event.title}</span>
                       {getStatusBadge(event.verificationStatus)}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       {event.eventDate && (
-                        <span className="text-xs font-semibold text-primary flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" /> {formatDate(event.eventDate)}
+                        <span className="text-xs font-semibold text-accent flex items-center gap-1 mr-1 tabular-nums">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" /> {formatDate(event.eventDate)}
                         </span>
                       )}
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                        size="icon-sm"
                         onClick={() => openEditModal(event)}
+                        aria-label="Edit event date or wording"
                         title="Edit event date or wording"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                         onClick={() => deleteEventMutation.mutate(event.id)}
                         disabled={deleteEventMutation.isPending}
+                        aria-label="Delete event"
                         title="Delete event"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -492,23 +505,22 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
                   )}
 
                   {event.sources && event.sources.length > 0 && (
-                    <div className="pt-2 border-t border-border/50 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <div className="pt-2.5 border-t border-border/60 flex flex-wrap items-center gap-1.5 text-[11px]">
                       <span className="text-muted-foreground font-semibold">Sources:</span>
                       {event.sources.map((src) => (
-                        <Badge key={src.id} variant="outline" className="text-[10px] gap-1 font-mono">
+                        <Badge key={src.id} variant="outline" size="sm" className="font-mono">
                           {src.evidence ? `Doc: ${src.evidence.originalName}` : "Intake Statement"}
                         </Badge>
                       ))}
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-border/50 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[10px] text-muted-foreground">Verify factual accuracy:</span>
+                  <div className="pt-2.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted-foreground">Verify factual accuracy:</span>
                     <div className="flex items-center gap-1.5">
                       <Button
                         variant={event.verificationStatus === "CITIZEN_CONFIRMED" ? "default" : "outline"}
-                        size="sm"
-                        className="h-7 text-[10px] px-2.5"
+                        size="xs"
                         onClick={() =>
                           updateEventMutation.mutate({
                             eventId: event.id,
@@ -520,16 +532,14 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
                       </Button>
                       <Button
                         variant="outline"
-                        size="sm"
-                        className="h-7 text-[10px] px-2.5"
+                        size="xs"
                         onClick={() => openEditModal(event)}
                       >
-                        Edit & Correct
+                        Edit &amp; Correct
                       </Button>
                       <Button
-                        variant={event.verificationStatus === "DISPUTED" ? "destructive" : "outline"}
-                        size="sm"
-                        className="h-7 text-[10px] px-2.5 text-destructive hover:bg-destructive/10"
+                        variant={event.verificationStatus === "DISPUTED" ? "destructive" : "destructive-outline"}
+                        size="xs"
                         onClick={() =>
                           updateEventMutation.mutate({
                             eventId: event.id,
@@ -550,50 +560,51 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
 
       {/* Add Manual Event Modal (with Evidence Source Linking) */}
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
-        <DialogContent className="max-w-lg" onClose={() => setShowAddModal(false)}>
+        <DialogContent onClose={() => setShowAddModal(false)}>
           <DialogHeader>
             <DialogTitle>Add Chronological Fact</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription>
               Record a dated event, legal notice, or payment and link supporting evidence files.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 my-2">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Event Title *</label>
-              <Input
-                placeholder="e.g. Sent Legal Demand Notice via Registered Post"
-                value={newEventTitle}
-                onChange={(e) => setNewEventTitle(e.target.value)}
-              />
-            </div>
+          <div className="space-y-4">
+            <Input
+              label="Event Title"
+              required
+              placeholder="e.g. Sent Legal Demand Notice via Registered Post"
+              value={newEventTitle}
+              onChange={(e) => setNewEventTitle(e.target.value)}
+            />
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Event Date</label>
-              <Input type="date" value={newEventDate} onChange={(e) => setNewEventDate(e.target.value)} />
-            </div>
+            <Input
+              label="Event Date"
+              type="date"
+              value={newEventDate}
+              onChange={(e) => setNewEventDate(e.target.value)}
+            />
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Factual Details</label>
-              <Textarea
-                placeholder="State what occurred, who was involved, and any reference numbers..."
-                rows={3}
-                value={newEventDesc}
-                onChange={(e) => setNewEventDesc(e.target.value)}
-              />
-            </div>
+            <Textarea
+              label="Factual Details"
+              placeholder="State what occurred, who was involved, and any reference numbers..."
+              rows={3}
+              value={newEventDesc}
+              onChange={(e) => setNewEventDesc(e.target.value)}
+            />
 
             {evidenceItems && evidenceItems.length > 0 && (
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Link Supporting Evidence (Optional)</label>
-                <div className="max-h-32 overflow-y-auto space-y-1 p-2 rounded-lg border border-border bg-muted/20">
+                <label className="text-xs font-semibold text-foreground block">
+                  Link Supporting Evidence (Optional)
+                </label>
+                <div className="max-h-32 overflow-y-auto space-y-1 p-2.5 rounded-lg border border-border bg-muted/25">
                   {evidenceItems.map((ev) => (
-                    <label key={ev.id} className="flex items-center gap-2 text-xs cursor-pointer py-0.5">
+                    <label key={ev.id} className="flex items-center gap-2 text-xs cursor-pointer py-0.5 hover:text-foreground">
                       <input
                         type="checkbox"
                         checked={selectedSourceIds.includes(ev.id)}
                         onChange={() => toggleSourceSelection(ev.id)}
-                        className="rounded border-border"
+                        className="rounded border-border accent-accent"
                       />
                       <span className="truncate">{ev.originalName}</span>
                     </label>
@@ -603,7 +614,7 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
             )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowAddModal(false)}>
               Cancel
             </Button>
@@ -616,16 +627,16 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
             >
               Add Timeline Event
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Edit & Correct Timeline Event Modal */}
       <Dialog open={!!editingEvent} onOpenChange={(o) => !o && setEditingEvent(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent onClose={() => setEditingEvent(null)}>
           <DialogHeader>
-            <DialogTitle>Edit & Correct Timeline Event</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogTitle>Edit &amp; Correct Timeline Event</DialogTitle>
+            <DialogDescription>
               Correcting an AI-extracted event marks it as Citizen Corrected for advocate review.
             </DialogDescription>
           </DialogHeader>
@@ -643,28 +654,34 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
                 },
               });
             }}
-            className="space-y-4 pt-2"
+            className="space-y-4"
           >
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Event Title *</label>
-              <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Event Date</label>
-              <Input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Factual Details</label>
-              <Textarea rows={3} value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
-            </div>
-            <div className="flex justify-end gap-2">
+            <Input
+              label="Event Title"
+              required
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+            />
+            <Input
+              label="Event Date"
+              type="date"
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+            />
+            <Textarea
+              label="Factual Details"
+              rows={3}
+              value={editDesc}
+              onChange={(e) => setEditDesc(e.target.value)}
+            />
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditingEvent(null)}>
                 Cancel
               </Button>
               <Button type="submit" isLoading={updateEventMutation.isPending}>
                 Save Correction
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
@@ -674,48 +691,44 @@ export function TimelineVerification({ caseId }: { caseId: string }) {
         <DialogContent onClose={() => setShowVerifyModal(false)}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              Certify & Seal Case Verification
+              <Lock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              Certify &amp; Seal Case Verification
             </DialogTitle>
             <DialogDescription>
               Formally sign off on the factual accuracy of this case file prior to sharing with Bar Council advocates.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 my-2">
-            <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 text-xs text-foreground space-y-2">
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl border border-border border-l-4 border-l-accent bg-muted/35 text-xs text-foreground space-y-1.5">
               <p className="font-semibold">Statutory Verification Declaration:</p>
               <p className="text-muted-foreground leading-relaxed italic">
-                "I hereby declare that the timeline events, monetary claims, and uploaded evidence in this matter are true and correct to the best of my personal knowledge and belief."
+                &ldquo;I hereby declare that the timeline events, monetary claims, and uploaded evidence in this matter are true and correct to the best of my personal knowledge and belief.&rdquo;
               </p>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">
-                Verification Endorsement Note (Optional)
-              </label>
-              <Input
-                placeholder="e.g. Certified ready for advocate consultation and legal notice drafting"
-                value={verifyNote}
-                onChange={(e) => setVerifyNote(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Verification Endorsement Note (Optional)"
+              placeholder="e.g. Certified ready for advocate consultation and legal notice drafting"
+              value={verifyNote}
+              onChange={(e) => setVerifyNote(e.target.value)}
+            />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowVerifyModal(false)}>
               Cancel
             </Button>
             <Button
-              variant="default"
+              variant="emerald"
               size="sm"
+              leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
               onClick={() => verifyCaseMutation.mutate()}
               isLoading={verifyCaseMutation.isPending}
-              className="font-bold gap-1.5 shadow-sm"
             >
-              <ShieldCheck className="w-3.5 h-3.5" /> Seal & Sign Off
+              Seal &amp; Sign Off
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

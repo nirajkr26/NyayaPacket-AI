@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
-  RefreshCw,
   Scale,
   Plus,
   Languages,
@@ -19,7 +18,15 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Textarea } from "../ui/Textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
+import { Skeleton } from "../ui/Skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../ui/Dialog";
 import { cn, formatDateTime } from "../../lib/utils";
 
 interface InterviewMessage {
@@ -75,7 +82,6 @@ export function InterviewChat({
   const [supplementText, setSupplementText] = useState("");
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
-  // Initialize or fetch interview session
   const {
     data: session,
     isLoading: sessionLoading,
@@ -89,7 +95,6 @@ export function InterviewChat({
     staleTime: Infinity,
   });
 
-  // Fetch all statements (compiled + manual corrections)
   const { data: statements } = useQuery<Statement[]>({
     queryKey: ["case-statements", caseId],
     queryFn: async () => {
@@ -98,7 +103,6 @@ export function InterviewChat({
     },
   });
 
-  // Send message mutation
   const sendMessageMutation = useMutation({
     mutationFn: async (content: string) => {
       if (!session) throw new Error("No active interview session");
@@ -113,7 +117,6 @@ export function InterviewChat({
     },
   });
 
-  // Complete interview mutation
   const completeInterviewMutation = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error("No active interview session");
@@ -129,7 +132,6 @@ export function InterviewChat({
     },
   });
 
-  // Add supplementary manual statement / correction
   const addSupplementMutation = useMutation({
     mutationFn: async (content: string) => {
       const res = await api.post(`/cases/${caseId}/statements`, {
@@ -146,7 +148,6 @@ export function InterviewChat({
     },
   });
 
-  // Auto-scroll chat to bottom
   useEffect(() => {
     if (chatScrollRef.current) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
@@ -166,7 +167,6 @@ export function InterviewChat({
     }
   };
 
-  // Speech Recognition (Web Speech API)
   const toggleSpeechRecognition = () => {
     setSpeechError(null);
     const SpeechRecognition =
@@ -209,7 +209,6 @@ export function InterviewChat({
   const messages = session?.messages || [];
   const isCompleted = session ? !session.isActive : false;
 
-  // Derive live intake readiness checklist from citizen's answers
   const intakeSignals = useMemo(() => {
     const userCorpus = messages
       .filter((m) => m.role === "USER" || m.role === "CITIZEN")
@@ -249,60 +248,67 @@ export function InterviewChat({
   const metCount = intakeSignals.filter((s) => s.met).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {/* Interview Header Banner */}
-      <div className="p-4 rounded-xl border border-border bg-card flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center shrink-0">
-            <Sparkles className="w-5 h-5 text-accent" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-bold text-foreground">Guided AI Legal Intake</h3>
-              {isCompleted ? (
-                <Badge variant="success" className="text-[10px]">
-                  <CheckCircle2 className="w-3 h-3 mr-1" /> Statement Compiled
-                </Badge>
-              ) : (
-                <Badge variant="accent" className="text-[10px]">
-                  Active Session
-                </Badge>
-              )}
+      <Card>
+        <CardContent className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-primary text-accent flex items-center justify-center shrink-0 shadow-xs">
+              <Sparkles className="w-4.5 h-4.5" aria-hidden="true" />
             </div>
-            <p className="text-xs text-muted-foreground">
-              Answer follow-up questions in English or Hindi to build a structured factual statement.
-            </p>
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-heading text-sm font-bold text-foreground">
+                  Guided AI Legal Intake
+                </h3>
+                {isCompleted ? (
+                  <Badge variant="success" size="sm" dot>
+                    Statement Compiled
+                  </Badge>
+                ) : (
+                  <Badge variant="accent" size="sm" dot dotPulse>
+                    Active Session
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Answer follow-up questions in English or Hindi to build a structured factual statement.
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          {isCompleted ? (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-xs gap-1.5 font-semibold"
-              onClick={() => setShowSupplementDialog(true)}
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Supplementary Note
-            </Button>
-          ) : (
-            messages.length >= 2 && (
+          <div className="flex items-center gap-2">
+            {isCompleted ? (
               <Button
                 size="sm"
-                variant="default"
-                className="text-xs gap-1.5 font-bold shadow-sm"
-                onClick={() => setShowCompleteDialog(true)}
+                variant="outline"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={() => setShowSupplementDialog(true)}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" /> Compile Citizen Statement
+                Add Supplementary Note
               </Button>
-            )
-          )}
-        </div>
-      </div>
+            ) : (
+              messages.length >= 2 && (
+                <Button
+                  size="sm"
+                  variant="default"
+                  leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                  onClick={() => setShowCompleteDialog(true)}
+                >
+                  Compile Citizen Statement
+                </Button>
+              )
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {(speechError || sendMessageMutation.isError || completeInterviewMutation.isError) && (
-        <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-center gap-2.5"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
             {speechError ||
               (sendMessageMutation.error as any)?.message ||
@@ -315,28 +321,30 @@ export function InterviewChat({
       {/* Compiled & Supplementary Statements */}
       {statements && statements.length > 0 && (
         <Card className="border-emerald-500/30 bg-emerald-500/5">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                Recorded Citizen Statements ({statements.length})
-              </CardTitle>
-              <Badge variant="success" className="text-[10px]">
+          <CardHeader
+            className="pb-3"
+            action={
+              <Badge variant="success" size="sm" dot>
                 Linked to AI Analysis & Court Dossier
               </Badge>
-            </div>
+            }
+          >
+            <CardTitle className="text-sm flex items-center gap-2">
+              <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              Recorded Citizen Statements ({statements.length})
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {statements.map((stmt) => (
               <div
                 key={stmt.id}
-                className="p-4 rounded-xl bg-background/90 border border-border space-y-2"
+                className="p-4 rounded-xl bg-card border border-border space-y-2 shadow-2xs"
               >
-                <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                  <Badge variant="outline" className="text-[10px]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                  <Badge variant="outline" size="sm">
                     {stmt.type.replace(/_/g, " ")}
                   </Badge>
-                  <span>{formatDateTime(stmt.createdAt)}</span>
+                  <span className="tabular-nums">{formatDateTime(stmt.createdAt)}</span>
                 </div>
                 <div className="text-xs text-foreground leading-relaxed whitespace-pre-wrap font-sans">
                   {stmt.content}
@@ -348,54 +356,68 @@ export function InterviewChat({
       )}
 
       {/* Two-Column Intake Studio */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Chat Stream (8 cols) */}
-        <Card className="lg:col-span-8 border-border bg-card overflow-hidden">
+        <Card className="lg:col-span-8 overflow-hidden">
           <CardContent className="p-0">
             <div
               ref={chatScrollRef}
-              className="h-[440px] overflow-y-auto p-4 sm:p-5 space-y-4"
+              aria-live="polite"
+              aria-label="Intake interview conversation"
+              className="h-[380px] sm:h-[440px] overflow-y-auto p-4 sm:p-5 space-y-4"
             >
               {sessionLoading ? (
-                <div className="h-full flex flex-col items-center justify-center gap-2 text-muted-foreground text-xs">
-                  <RefreshCw className="w-5 h-5 animate-spin text-primary" />
-                  <span>Initializing conversational intake session...</span>
+                <div className="space-y-4 py-2">
+                  <div className="flex gap-3">
+                    <Skeleton variant="circular" className="w-7 h-7 shrink-0" />
+                    <Skeleton className="h-16 w-2/3 rounded-2xl" />
+                  </div>
+                  <div className="flex justify-end">
+                    <Skeleton className="h-12 w-1/2 rounded-2xl" />
+                  </div>
+                  <div className="flex gap-3">
+                    <Skeleton variant="circular" className="w-7 h-7 shrink-0" />
+                    <Skeleton className="h-20 w-3/4 rounded-2xl" />
+                  </div>
                 </div>
               ) : messages.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
-                  <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                    <Scale className="w-6 h-6" />
+                <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2.5">
+                  <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary dark:bg-accent/15 dark:text-accent flex items-center justify-center">
+                    <Scale className="w-6 h-6" aria-hidden="true" />
                   </div>
-                  <h4 className="text-sm font-bold text-foreground">Welcome to your case interview</h4>
-                  <p className="text-xs text-muted-foreground max-w-sm">
+                  <h4 className="font-heading text-sm font-bold text-foreground">
+                    Welcome to your case interview
+                  </h4>
+                  <p className="text-xs text-muted-foreground max-w-sm leading-relaxed">
                     Our assistant is preparing the first clarifying questions regarding your matter.
                   </p>
                 </div>
               ) : (
                 messages.map((msg) => {
-                  const isAssistant = msg.role === "ASSISTANT" || msg.role === "AI" || msg.role === "SYSTEM";
+                  const isAssistant =
+                    msg.role === "ASSISTANT" || msg.role === "AI" || msg.role === "SYSTEM";
                   return (
                     <div
                       key={msg.id}
                       className={cn("flex gap-3", isAssistant ? "justify-start" : "justify-end")}
                     >
                       {isAssistant && (
-                        <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                        <div className="w-7 h-7 rounded-full bg-primary text-accent flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5 shadow-2xs">
                           AI
                         </div>
                       )}
                       <div
                         className={cn(
-                          "max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-sm",
+                          "max-w-[85%] sm:max-w-[76%] rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-2xs",
                           isAssistant
-                            ? "bg-muted/50 border border-border text-foreground rounded-tl-sm"
+                            ? "bg-muted/55 border border-border text-foreground rounded-tl-sm"
                             : "bg-primary text-primary-foreground rounded-tr-sm font-medium"
                         )}
                       >
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                         <div
                           className={cn(
-                            "mt-1 text-[9px] text-right opacity-70",
+                            "mt-1.5 text-[10px] text-right tabular-nums opacity-70",
                             isAssistant ? "text-muted-foreground" : "text-primary-foreground"
                           )}
                         >
@@ -409,12 +431,12 @@ export function InterviewChat({
 
               {sendMessageMutation.isPending && (
                 <div className="flex gap-3">
-                  <div className="w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shrink-0">
+                  <div className="w-7 h-7 rounded-full bg-primary text-accent flex items-center justify-center text-[10px] font-bold shrink-0">
                     AI
                   </div>
-                  <div className="bg-muted/50 border border-border rounded-2xl px-4 py-3 text-xs text-muted-foreground flex items-center gap-2 rounded-tl-sm">
+                  <div className="bg-muted/55 border border-border rounded-2xl px-4 py-3 text-xs text-muted-foreground flex items-center gap-2 rounded-tl-sm">
                     <span className="w-2 h-2 rounded-full bg-accent animate-ping" />
-                    <span>Analyzing your response and preparing next question...</span>
+                    <span>Analyzing your response and preparing next question…</span>
                   </div>
                 </div>
               )}
@@ -422,15 +444,14 @@ export function InterviewChat({
 
             {/* Interactive Input Area */}
             {!isCompleted ? (
-              <div className="p-4 border-t border-border bg-muted/20 space-y-2.5">
-                {/* Quick-reply helper chips */}
+              <div className="p-4 border-t border-border bg-muted/25 space-y-3">
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_REPLIES.map((chip, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setInputText((prev) => (prev ? `${prev} ${chip}` : chip))}
-                      className="text-[10px] px-2.5 py-1 rounded-full border border-border bg-background hover:border-primary/50 text-muted-foreground hover:text-foreground transition-colors"
+                      className="text-[11px] px-2.5 py-1 rounded-full border border-border bg-card hover:border-accent/60 text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       + {chip}
                     </button>
@@ -442,7 +463,7 @@ export function InterviewChat({
                     <Textarea
                       rows={2}
                       placeholder="Type your response with dates, ₹ amounts, and names (Enter to send, Shift+Enter for new line)..."
-                      className="flex-1 min-h-[52px] max-h-36 resize-y text-xs bg-background"
+                      className="min-h-[56px] max-h-36 resize-y text-xs"
                       value={inputText}
                       onChange={(e) => setInputText(e.target.value)}
                       onKeyDown={handleKeyDown}
@@ -455,19 +476,18 @@ export function InterviewChat({
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-9 px-2 text-[10px] gap-1"
                           onClick={() => setSpeechLang((l) => (l === "en-IN" ? "hi-IN" : "en-IN"))}
                           title="Switch speech input language"
+                          leftIcon={<Languages className="w-3.5 h-3.5" />}
                         >
-                          <Languages className="w-3.5 h-3.5" />
                           {speechLang === "en-IN" ? "EN" : "HI"}
                         </Button>
                         <Button
                           type="button"
                           variant={isRecording ? "destructive" : "outline"}
-                          size="sm"
-                          className="h-9 px-2.5"
+                          size="icon-sm"
                           onClick={toggleSpeechRecognition}
+                          aria-label={isRecording ? "Stop recording" : `Dictate (${speechLang})`}
                           title={isRecording ? "Stop recording" : `Dictate (${speechLang})`}
                         >
                           {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -477,21 +497,29 @@ export function InterviewChat({
                         type="submit"
                         variant="default"
                         size="sm"
-                        className="h-9 px-4 font-bold gap-1.5"
                         disabled={!inputText.trim() || sendMessageMutation.isPending}
                         isLoading={sendMessageMutation.isPending}
+                        leftIcon={<Send className="w-3.5 h-3.5" />}
                       >
-                        <Send className="w-3.5 h-3.5" /> Send
+                        Send
                       </Button>
                     </div>
                   </div>
                 </form>
               </div>
             ) : (
-              <div className="p-4 border-t border-border bg-muted/30 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                <span>Intake interview concluded. You can still add supplementary factual notes anytime.</span>
-                <Button size="sm" variant="outline" onClick={() => setShowSupplementDialog(true)} className="shrink-0 text-xs">
-                  + Add Note
+              <div className="p-4 border-t border-border bg-muted/30 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  Intake interview concluded. You can still add supplementary factual notes anytime.
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowSupplementDialog(true)}
+                  className="shrink-0"
+                >
+                  Add Note
                 </Button>
               </div>
             )}
@@ -499,22 +527,31 @@ export function InterviewChat({
         </Card>
 
         {/* Right Rail: Live Intake Completeness Checklist (4 cols) */}
-        <Card className="lg:col-span-4 border-border bg-card">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-bold">Intake Readiness</CardTitle>
-              <Badge variant={metCount >= 4 ? "success" : "secondary"} className="text-[10px]">
+        <Card className="lg:col-span-4">
+          <CardHeader
+            className="pb-3"
+            action={
+              <Badge variant={metCount >= 4 ? "success" : "secondary"} size="sm" dot>
                 {metCount} / {intakeSignals.length} covered
               </Badge>
-            </div>
+            }
+          >
+            <CardTitle className="text-sm">Intake Readiness</CardTitle>
             <CardDescription className="text-[11px]">
               Covering these 5 pillars produces a stronger statutory analysis and court dossier.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2.5">
-            <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
+          <CardContent className="space-y-3">
+            <div
+              role="progressbar"
+              aria-valuenow={metCount}
+              aria-valuemin={0}
+              aria-valuemax={intakeSignals.length}
+              aria-label="Intake readiness progress"
+              className="w-full h-2 rounded-full bg-muted overflow-hidden"
+            >
               <div
-                className="h-full bg-emerald-500 transition-all duration-300"
+                className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
                 style={{ width: `${(metCount / intakeSignals.length) * 100}%` }}
               />
             </div>
@@ -524,16 +561,16 @@ export function InterviewChat({
                 <div
                   key={i}
                   className={cn(
-                    "p-2.5 rounded-lg border text-xs flex items-center gap-2.5",
+                    "p-2.5 rounded-lg border text-xs flex items-center gap-2.5 transition-colors",
                     sig.met
-                      ? "border-emerald-500/30 bg-emerald-500/5 text-foreground"
-                      : "border-border/70 bg-muted/20 text-muted-foreground"
+                      ? "border-emerald-500/30 bg-emerald-500/8 text-foreground"
+                      : "border-border/70 bg-muted/25 text-muted-foreground"
                   )}
                 >
                   {sig.met ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
                   ) : (
-                    <Circle className="w-4 h-4 text-muted-foreground/50 shrink-0" />
+                    <Circle className="w-4 h-4 text-muted-foreground/50 shrink-0" aria-hidden="true" />
                   )}
                   <span className={sig.met ? "font-medium" : ""}>{sig.label}</span>
                 </div>
@@ -553,18 +590,18 @@ export function InterviewChat({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-3.5 rounded-xl bg-accent/10 border border-accent/20 text-xs text-foreground space-y-1 my-3">
+          <div className="p-3.5 rounded-xl bg-accent/10 border border-accent/25 text-xs text-foreground space-y-1.5">
             <span className="font-bold flex items-center gap-1.5 text-accent">
-              <CheckCircle2 className="w-3.5 h-3.5" /> What happens next:
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> What happens next:
             </span>
-            <ul className="list-disc list-inside space-y-0.5 text-muted-foreground">
+            <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               <li>Formal Citizen Statement record generated and persisted</li>
               <li>Case transitions to Evidence Collection & Statutory Analysis</li>
               <li>You can still add supplementary notes and edit timeline events anytime</li>
             </ul>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowCompleteDialog(false)}>
               Keep Chatting
             </Button>
@@ -573,43 +610,42 @@ export function InterviewChat({
               size="sm"
               onClick={() => completeInterviewMutation.mutate()}
               isLoading={completeInterviewMutation.isPending}
-              className="gap-2 font-bold"
             >
               Compile Formal Statement
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Add Supplementary Statement Modal */}
       <Dialog open={showSupplementDialog} onOpenChange={setShowSupplementDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogContent onClose={() => setShowSupplementDialog(false)}>
           <DialogHeader>
             <DialogTitle>Add Supplementary Statement / Correction</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription>
               Record additional facts, exact dates, or clarifications that occurred after your initial intake interview.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 pt-2">
-            <Textarea
-              rows={5}
-              placeholder="State the additional facts or correction clearly (minimum 5 characters)..."
-              value={supplementText}
-              onChange={(e) => setSupplementText(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowSupplementDialog(false)}>
-                Cancel
-              </Button>
-              <Button
-                disabled={supplementText.trim().length < 5}
-                isLoading={addSupplementMutation.isPending}
-                onClick={() => addSupplementMutation.mutate(supplementText.trim())}
-              >
-                Save Statement
-              </Button>
-            </div>
-          </div>
+          <Textarea
+            rows={5}
+            label="Supplementary Facts"
+            placeholder="State the additional facts or correction clearly (minimum 5 characters)..."
+            value={supplementText}
+            onChange={(e) => setSupplementText(e.target.value)}
+            hint="Persisted alongside your compiled statement for advocate review."
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSupplementDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={supplementText.trim().length < 5}
+              isLoading={addSupplementMutation.isPending}
+              onClick={() => addSupplementMutation.mutate(supplementText.trim())}
+            >
+              Save Statement
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

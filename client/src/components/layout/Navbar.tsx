@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useRef, useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { Button } from "../ui/Button";
+import { Badge } from "../ui/Badge";
 import { NotificationBell } from "./NotificationBell";
+import { cn } from "../../lib/utils";
 import {
   Scale,
   Sun,
@@ -15,6 +17,7 @@ import {
   Shield,
   Briefcase,
   ChevronDown,
+  LayoutDashboard,
 } from "lucide-react";
 
 export function Navbar() {
@@ -22,7 +25,32 @@ export function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setUserDropdownOpen(false);
+  }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    if (!userDropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setUserDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [userDropdownOpen]);
 
   const getDashboardPath = () => {
     if (!user) return "/login";
@@ -31,127 +59,174 @@ export function Navbar() {
     return "/dashboard";
   };
 
+  const scrollToSection = (id: string) => {
+    setMobileMenuOpen(false);
+    if (location.pathname === "/") {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    }
+  };
+
+  const userInitial = (
+    (user?.fullName && user.fullName.charAt(0)) ||
+    (user?.email && user.email.charAt(0)) ||
+    "U"
+  ).toUpperCase();
+
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-950/80 transition-colors">
+    <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-card/85 backdrop-blur-md transition-colors">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Logo */}
-        <Link to="/" className="flex items-center gap-2.5 group">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-amber-400 shadow-md group-hover:scale-105 transition-transform dark:from-slate-800 dark:to-slate-900 border border-slate-700/50">
-            <Scale className="h-5 w-5" />
+        {/* Brand */}
+        <Link to="/" className="flex items-center gap-2.5 group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-accent shadow-sm group-hover:scale-[1.03] transition-transform border border-border/20">
+            <Scale className="h-4.5 w-4.5" aria-hidden="true" />
           </div>
           <div>
-            <span className="font-heading text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-              NyayaPacket <span className="text-amber-500 font-extrabold text-sm uppercase px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 ml-0.5">AI</span>
-            </span>
-            <p className="text-[10px] text-slate-500 font-medium tracking-wider uppercase dark:text-slate-400">
+            <div className="flex items-center gap-1.5">
+              <span className="font-heading text-base sm:text-lg font-bold tracking-tight text-foreground">
+                NyayaPacket
+              </span>
+              <Badge variant="warning" size="sm" className="uppercase tracking-wider font-extrabold">
+                AI
+              </Badge>
+            </div>
+            <p className="text-[10px] text-muted-foreground font-semibold tracking-wider uppercase leading-none mt-0.5">
               Indian Legal Aid Platform
             </p>
           </div>
         </Link>
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 text-sm font-medium">
           <Link
             to="/"
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+            className={cn(
+              "px-3 py-1.5 rounded-lg transition-colors",
+              location.pathname === "/" && !location.hash
+                ? "text-foreground bg-muted/70 font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
           >
             Home
           </Link>
           <Link
             to="/lawyers"
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors flex items-center gap-1.5"
+            className={cn(
+              "px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5",
+              location.pathname.startsWith("/lawyers")
+                ? "text-foreground bg-muted/70 font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
           >
-            <Briefcase className="h-4 w-4 text-amber-500" />
+            <Briefcase className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
             Find Advocate
           </Link>
           <Link
             to="/#features"
-            onClick={() => {
-              if (window.location.pathname === "/") {
-                document.getElementById("features")?.scrollIntoView({ behavior: "smooth" });
-              }
-            }}
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+            onClick={() => scrollToSection("features")}
+            className={cn(
+              "px-3 py-1.5 rounded-lg transition-colors",
+              location.hash === "#features"
+                ? "text-foreground bg-muted/70 font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
           >
             How it Works
           </Link>
           <Link
             to="/#faq"
-            onClick={() => {
-              if (window.location.pathname === "/") {
-                document.getElementById("faq")?.scrollIntoView({ behavior: "smooth" });
-              }
-            }}
-            className="text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors"
+            onClick={() => scrollToSection("faq")}
+            className={cn(
+              "px-3 py-1.5 rounded-lg transition-colors",
+              location.hash === "#faq"
+                ? "text-foreground bg-muted/70 font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            )}
           >
             FAQ
           </Link>
         </nav>
 
-        {/* Action Controls */}
-        <div className="hidden md:flex items-center gap-3">
-          {/* Notification Bell */}
+        {/* Desktop Action Controls */}
+        <div className="hidden md:flex items-center gap-2">
           {isAuthenticated && user && <NotificationBell />}
 
-          {/* Theme Toggle */}
           <Button
+            type="button"
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="rounded-xl text-slate-600 dark:text-slate-300"
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className="rounded-xl border border-transparent hover:border-border"
           >
-            {theme === "dark" ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
+            {theme === "dark" ? (
+              <Sun className="h-4.5 w-4.5 text-accent" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4.5 w-4.5" aria-hidden="true" />
+            )}
           </Button>
 
           {isAuthenticated && user ? (
-            <div className="relative">
+            <div className="relative" ref={userMenuRef}>
               <button
-                onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-slate-800 transition-colors"
+                type="button"
+                onClick={() => setUserDropdownOpen((prev) => !prev)}
+                aria-expanded={userDropdownOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-xl border border-border bg-background/60 px-2.5 py-1.5 text-sm font-medium hover:bg-muted/70 hover:border-foreground/20 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white dark:bg-slate-100 dark:text-slate-900">
-                  {((user.fullName && user.fullName.charAt(0)) || (user.email && user.email.charAt(0)) || "U").toUpperCase()}
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shrink-0">
+                  {userInitial}
                 </div>
                 <div className="text-left hidden lg:block">
-                  <p className="text-xs font-semibold leading-tight text-slate-900 dark:text-white">
+                  <p className="text-xs font-semibold leading-tight text-foreground max-w-[130px] truncate">
                     {user.fullName}
                   </p>
-                  <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold uppercase tracking-wider">
+                  <span className="text-[10px] text-accent font-bold uppercase tracking-wider leading-none">
                     {user.role}
                   </span>
                 </div>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 text-muted-foreground transition-transform duration-150",
+                    userDropdownOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
               </button>
 
               {userDropdownOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-800 dark:bg-slate-900 text-slate-900 dark:text-slate-100 z-50 animate-in fade-in zoom-in-95"
-                  onClick={() => setUserDropdownOpen(false)}
+                  role="menu"
+                  className="absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-card p-1.5 shadow-2xl dark:shadow-[0_20px_50px_rgba(0,0,0,0.55)] text-card-foreground z-50 animate-in fade-in zoom-in-95 duration-150"
                 >
-                  <div className="p-2 border-b border-slate-100 dark:border-slate-800/80 mb-1">
-                    <p className="text-xs font-semibold">{user.fullName}</p>
-                    <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
+                  <div className="px-2.5 py-2 border-b border-border/70 mb-1">
+                    <p className="text-xs font-semibold text-foreground truncate">{user.fullName}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">{user.email}</p>
                   </div>
                   <Link
                     to={getDashboardPath()}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                    role="menuitem"
+                    onClick={() => setUserDropdownOpen(false)}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
                   >
                     {user.role === "ADMIN" ? (
-                      <Shield className="h-4 w-4 text-amber-500" />
+                      <Shield className="h-4 w-4 text-accent" aria-hidden="true" />
                     ) : (
-                      <User className="h-4 w-4 text-emerald-500" />
+                      <User className="h-4 w-4 text-emerald-500" aria-hidden="true" />
                     )}
                     Go to Portal Dashboard
                   </Link>
                   <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => {
+                      setUserDropdownOpen(false);
                       logout();
                       navigate("/");
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
                   >
-                    <LogOut className="h-4 w-4" />
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
                     Sign Out
                   </button>
                 </div>
@@ -165,7 +240,7 @@ export function Navbar() {
                 </Button>
               </Link>
               <Link to="/register">
-                <Button variant="default" size="sm" className="bg-slate-900 text-white font-semibold shadow-sm">
+                <Button variant="default" size="sm">
                   Get Started
                 </Button>
               </Link>
@@ -173,80 +248,105 @@ export function Navbar() {
           )}
         </div>
 
-        {/* Mobile Hamburger */}
-        <div className="flex md:hidden items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
-            {theme === "dark" ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
-          </Button>
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg text-slate-600 dark:text-slate-300"
+        {/* Mobile Controls */}
+        <div className="flex md:hidden items-center gap-1.5">
+          {isAuthenticated && user && <NotificationBell />}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           >
-            {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
+            {theme === "dark" ? (
+              <Sun className="h-4.5 w-4.5 text-accent" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4.5 w-4.5" aria-hidden="true" />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
         </div>
       </div>
 
       {/* Mobile Menu Panel */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950 animate-in slide-in-from-top-4">
-          <div className="space-y-3 pb-3">
+        <div className="md:hidden border-b border-border bg-card p-4 shadow-lg animate-in slide-in-from-top-2 duration-150">
+          <nav aria-label="Mobile navigation" className="space-y-1 pb-3">
             <Link
               to="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+              className="block rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
             >
               Home
             </Link>
             <Link
               to="/lawyers"
               onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
             >
+              <Briefcase className="h-4 w-4 text-accent" aria-hidden="true" />
               Find Advocate
             </Link>
-            <a
-              href="#features"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+            <Link
+              to="/#features"
+              onClick={() => scrollToSection("features")}
+              className="block rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
             >
               How it Works
-            </a>
-          </div>
+            </Link>
+            <Link
+              to="/#faq"
+              onClick={() => scrollToSection("faq")}
+              className="block rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              FAQ
+            </Link>
+          </nav>
 
-          <div className="border-t border-slate-100 pt-4 dark:border-slate-800 space-y-2">
+          <div className="border-t border-border pt-3 space-y-2">
             {isAuthenticated ? (
               <>
-                <Link
-                  to={getDashboardPath()}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block w-full text-center py-2 text-sm font-medium rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                >
-                  My Portal
+                <Link to={getDashboardPath()} onClick={() => setMobileMenuOpen(false)} className="block">
+                  <Button variant="default" className="w-full" leftIcon={<LayoutDashboard className="w-4 h-4" />}>
+                    My Portal
+                  </Button>
                 </Link>
-                <button
+                <Button
+                  type="button"
+                  variant="destructive-outline"
+                  className="w-full"
+                  leftIcon={<LogOut className="w-4 h-4" />}
                   onClick={() => {
                     logout();
                     setMobileMenuOpen(false);
+                    navigate("/");
                   }}
-                  className="block w-full text-center py-2 text-sm font-medium text-red-600"
                 >
                   Sign Out
-                </button>
+                </Button>
               </>
             ) : (
-              <>
+              <div className="grid grid-cols-2 gap-2">
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" className="w-full mb-2">
+                  <Button variant="outline" className="w-full">
                     Sign In
                   </Button>
                 </Link>
                 <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="default" className="w-full">
-                    Get Started Free
+                    Get Started
                   </Button>
                 </Link>
-              </>
+              </div>
             )}
           </div>
         </div>

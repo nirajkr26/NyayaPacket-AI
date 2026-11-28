@@ -19,6 +19,7 @@ import { api, axiosInstance } from "../../lib/apiClient";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
+import { Skeleton } from "../ui/Skeleton";
 import { formatDateTime } from "../../lib/utils";
 
 export interface PacketVersion {
@@ -148,24 +149,24 @@ export function PacketViewer({ caseId }: { caseId: string }) {
   return (
     <div className="space-y-6">
       {/* Dossier Header Card */}
-      <Card className="border-border bg-card overflow-hidden">
+      <Card className="overflow-hidden">
         <CardHeader className="pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Badge variant="accent" className="text-[10px]">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="accent" size="sm" dot>
                   Court-Ready PDF Dossier
                 </Badge>
                 {latestPacket && (
-                  <Badge variant="success" className="text-[10px]">
+                  <Badge variant="success" size="sm" dot>
                     v{latestPacket.version} Compiled
                   </Badge>
                 )}
               </div>
-              <CardTitle className="text-xl font-bold text-foreground">
+              <CardTitle className="text-xl">
                 Tamper-Evident Case Packet
               </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground max-w-xl">
+              <CardDescription className="max-w-xl">
                 Compiles your verified statements, statutory provisions, chronological timeline, party roster, and SHA-256 evidence index into a signed PDF submission packet.
               </CardDescription>
             </div>
@@ -173,28 +174,29 @@ export function PacketViewer({ caseId }: { caseId: string }) {
             <Button
               variant="default"
               size="sm"
+              leftIcon={<Sparkles className="w-4 h-4 text-accent" />}
               onClick={() => generatePacketMutation.mutate()}
               isLoading={generatePacketMutation.isPending}
-              className="gap-2 font-bold shadow-sm shrink-0"
+              loadingText="Compiling…"
+              className="shrink-0"
             >
-              <Sparkles className="w-4 h-4 text-accent" />
-              <span>{latestPacket ? "Recompile New Version" : "Compile Court Packet"}</span>
+              {latestPacket ? "Recompile New Version" : "Compile Court Packet"}
             </Button>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
           {/* Pre-flight Readiness Bar */}
-          <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-muted/30 border border-border/60 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3.5 rounded-xl bg-muted/35 border border-border/70 text-xs">
             <span className="font-bold text-muted-foreground text-[11px] uppercase tracking-wider">
               Dossier Contents:
             </span>
             {preflightItems.map((item, idx) => (
               <span key={idx} className="inline-flex items-center gap-1.5 font-medium">
                 {item.ok ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
                 ) : (
-                  <Circle className="w-3.5 h-3.5 text-muted-foreground/50" />
+                  <Circle className="w-3.5 h-3.5 text-muted-foreground/50" aria-hidden="true" />
                 )}
                 <span className={item.ok ? "text-foreground" : "text-muted-foreground"}>{item.label}</span>
               </span>
@@ -202,8 +204,11 @@ export function PacketViewer({ caseId }: { caseId: string }) {
           </div>
 
           {packetError && (
-            <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{packetError}</span>
             </div>
           )}
@@ -211,57 +216,60 @@ export function PacketViewer({ caseId }: { caseId: string }) {
           {latestPacket && (
             <>
               {/* SHA-256 Cryptographic Hash Banner */}
-              <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
+              <div className="p-4 rounded-xl border border-border border-l-4 border-l-accent bg-muted/30 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5" /> SHA-256 Tamper-Proof Cryptographic Digest
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-accent flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    SHA-256 Tamper-Proof Cryptographic Digest
                   </span>
-                  <span className="text-[10px] text-muted-foreground">
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
                     Compiled {formatDateTime(latestPacket.generatedAt)}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-background border border-border">
+                <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-card border border-border">
                   <code className="text-xs font-mono text-foreground break-all">{latestPacket.sha256}</code>
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 shrink-0 text-xs gap-1"
+                    size="xs"
+                    leftIcon={
+                      copiedHash === latestPacket.sha256 ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )
+                    }
                     onClick={() => handleCopyHash(latestPacket.sha256)}
+                    className="shrink-0"
                   >
-                    {copiedHash === latestPacket.sha256 ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-500" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>{copiedHash === latestPacket.sha256 ? "Copied" : "Copy"}</span>
+                    {copiedHash === latestPacket.sha256 ? "Copied" : "Copy"}
                   </Button>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <FileText className="w-4 h-4 text-primary" />
+                  <FileText className="w-4 h-4 text-accent" aria-hidden="true" />
                   <span>PDF with Embedded Verification Seals</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
+                    leftIcon={<Eye className="w-3.5 h-3.5" />}
                     onClick={() => handlePreview(latestPacket.version)}
                     isLoading={loadingPreview}
-                    className="gap-1.5 text-xs"
                   >
-                    <Eye className="w-3.5 h-3.5" /> Preview v{latestPacket.version} In-Browser
+                    Preview v{latestPacket.version} In-Browser
                   </Button>
                   <Button
                     variant="default"
                     size="sm"
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
                     onClick={() => handleDownload(latestPacket.version)}
                     isLoading={downloadingVersion === latestPacket.version}
-                    className="gap-1.5 font-bold text-xs"
                   >
-                    <Download className="w-3.5 h-3.5" /> Download PDF
+                    Download PDF
                   </Button>
                 </div>
               </div>
@@ -272,21 +280,26 @@ export function PacketViewer({ caseId }: { caseId: string }) {
 
       {/* Inline PDF Previewer */}
       {previewUrl && (
-        <Card className="border-border bg-card overflow-hidden">
-          <CardHeader className="py-3 px-5 border-b border-border flex flex-row items-center justify-between">
-            <CardTitle className="text-sm font-bold flex items-center gap-2">
-              <FileText className="w-4 h-4 text-primary" />
+        <Card className="overflow-hidden">
+          <CardHeader
+            bordered
+            className="py-3.5 px-5 mb-0"
+            action={
+              <Button variant="ghost" size="xs" onClick={() => setPreviewUrl(null)}>
+                Close Preview
+              </Button>
+            }
+          >
+            <CardTitle className="text-sm flex items-center gap-2 tabular-nums">
+              <FileText className="w-4 h-4 text-accent" aria-hidden="true" />
               Court Dossier Preview — Version {previewVersion}.0
             </CardTitle>
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setPreviewUrl(null)}>
-              Close Preview
-            </Button>
           </CardHeader>
           <CardContent className="p-0">
             <iframe
               src={previewUrl}
               title={`Court Packet v${previewVersion}`}
-              className="w-full h-[640px] border-0 bg-muted/20"
+              className="w-full h-[460px] sm:h-[640px] border-0 bg-muted/20"
             />
           </CardContent>
         </Card>
@@ -295,43 +308,51 @@ export function PacketViewer({ caseId }: { caseId: string }) {
       {/* Packet Version History */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-            <Layers className="w-4 h-4 text-primary" /> Dossier Version History ({packets?.length || 0})
+          <h4 className="font-heading text-sm font-bold text-foreground flex items-center gap-2">
+            <Layers className="w-4 h-4 text-accent" aria-hidden="true" />
+            <span>Dossier Version History ({packets?.length || 0})</span>
           </h4>
-          <Button variant="ghost" size="sm" onClick={() => refetch()} className="h-7 text-xs gap-1">
-            <RefreshCw className="w-3 h-3" /> Refresh
+          <Button
+            variant="ghost"
+            size="xs"
+            leftIcon={<RefreshCw className="w-3 h-3" />}
+            onClick={() => refetch()}
+          >
+            Refresh
           </Button>
         </div>
 
         {isLoading ? (
-          <div className="space-y-2">
-            {[...Array(2)].map((_, i) => (
-              <div key={i} className="h-16 rounded-xl bg-muted/40 animate-pulse border border-border" />
+          <div className="space-y-2.5">
+            {[1, 2].map((i) => (
+              <Skeleton key={i} variant="card" className="h-18 w-full" />
             ))}
           </div>
         ) : !packets || packets.length === 0 ? (
-          <Card className="p-8 text-center border-dashed border-border text-xs text-muted-foreground">
-            No packet has been compiled yet. Click "Compile Court Packet" above once you have finished your intake and uploaded evidence.
+          <Card variant="muted" className="p-8 text-center border-dashed text-xs text-muted-foreground">
+            No packet has been compiled yet. Click &ldquo;Compile Court Packet&rdquo; above once you have finished your intake and uploaded evidence.
           </Card>
         ) : (
           <div className="space-y-2.5">
             {packets.map((pkt) => (
               <Card
                 key={pkt.id}
-                className="border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-foreground/20"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-xs text-foreground">Version {pkt.version}.0</span>
-                    <Badge variant="outline" className="text-[10px]">
+                    <span className="font-heading font-bold text-xs text-foreground tabular-nums">
+                      Version {pkt.version}.0
+                    </span>
+                    <Badge variant="outline" size="sm">
                       Official Dossier
                     </Badge>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="w-3 h-3" /> {formatDateTime(pkt.generatedAt)}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" aria-hidden="true" /> {formatDateTime(pkt.generatedAt)}
                     </span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
                     <span className="font-mono text-[10px]">SHA: {pkt.sha256.slice(0, 16)}...</span>
                   </div>
                 </div>
@@ -340,19 +361,19 @@ export function PacketViewer({ caseId }: { caseId: string }) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 text-xs gap-1.5"
+                    leftIcon={<Eye className="w-3.5 h-3.5" />}
                     onClick={() => handlePreview(pkt.version)}
                   >
-                    <Eye className="w-3.5 h-3.5" /> Preview
+                    Preview
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 text-xs gap-1.5"
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
                     onClick={() => handleDownload(pkt.version)}
                     isLoading={downloadingVersion === pkt.version}
                   >
-                    <Download className="w-3.5 h-3.5" /> Download PDF
+                    Download PDF
                   </Button>
                 </div>
               </Card>

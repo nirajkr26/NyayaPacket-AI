@@ -22,7 +22,7 @@ export function LawyerLayout() {
       breadcrumbBase={{ label: "Advocate Chambers", path: "/lawyer/dashboard" }}
       topRightBadge={
         <Link to="/lawyer/onboarding" className="hidden sm:inline-flex">
-          <Badge variant="success" className="text-[11px] py-1 px-2.5 cursor-pointer">
+          <Badge variant="success" size="lg" dot className="cursor-pointer hover:opacity-90 transition-opacity">
             Bar Portal
           </Badge>
         </Link>

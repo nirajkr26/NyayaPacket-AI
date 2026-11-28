@@ -22,8 +22,8 @@ export function CitizenLayout() {
       breadcrumbBase={{ label: "Citizen Portal", path: "/dashboard" }}
       topRightBadge={
         <Link to="/dashboard/cases/new" className="hidden sm:inline-flex">
-          <Button variant="default" size="sm" className="h-8 text-xs gap-1.5">
-            <PlusCircle className="w-3.5 h-3.5" /> Start New Case
+          <Button variant="default" size="sm" leftIcon={<PlusCircle className="w-3.5 h-3.5" />}>
+            Start New Case
           </Button>
         </Link>
       }

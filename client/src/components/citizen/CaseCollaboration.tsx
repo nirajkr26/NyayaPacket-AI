@@ -7,7 +7,6 @@ import {
   Plus,
   Send,
   Calendar,
-  Clock,
   User,
   CheckCircle2,
 } from "lucide-react";
@@ -17,8 +16,9 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Input } from "../ui/Input";
 import { Textarea } from "../ui/Textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
-import { formatDateTime, formatDate } from "../../lib/utils";
+import { Skeleton } from "../ui/Skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/Dialog";
+import { cn, formatDateTime, formatDate } from "../../lib/utils";
 
 interface Comment {
   id: string;
@@ -121,77 +121,93 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       {/* SHARED ACTION PLAN */}
-      <Card className="glass-card border-border flex flex-col justify-between">
+      <Card className="flex flex-col justify-between">
         <div>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                  <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Action Plan Checklist
-                </CardTitle>
-                <CardDescription className="text-xs text-muted-foreground">
-                  Key procedural steps, notices to draft, or filings agreed with your advocate.
-                </CardDescription>
-              </div>
+          <CardHeader
+            bordered
+            className="pb-4 mb-4"
+            action={
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 text-xs gap-1"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
                 onClick={() => setShowActionModal(true)}
               >
-                <Plus className="w-3.5 h-3.5" /> Add Task
+                Add Task
               </Button>
-            </div>
+            }
+          >
+            <CardTitle className="flex items-center gap-2">
+              <CheckSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Action Plan Checklist</span>
+            </CardTitle>
+            <CardDescription>
+              Key procedural steps, notices to draft, or filings agreed with your advocate.
+            </CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-2.5">
             {actionsLoading ? (
-              <div className="space-y-2">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className="h-12 bg-muted/40 rounded-xl animate-pulse" />
+              <div className="space-y-2.5">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} variant="card" className="h-14 w-full" />
                 ))}
               </div>
             ) : !actionItems || actionItems.length === 0 ? (
-              <div className="p-8 text-center border border-dashed rounded-xl text-xs text-muted-foreground">
+              <div className="p-8 text-center border border-dashed border-border rounded-xl bg-muted/25 text-xs text-muted-foreground">
                 No active procedural tasks. Tasks added here keep your legal strategy on schedule.
               </div>
             ) : (
               actionItems.map((item) => {
                 const isCompleted = item.status === "COMPLETED";
                 return (
-                  <div
+                  <button
                     key={item.id}
+                    type="button"
+                    aria-pressed={isCompleted}
                     onClick={() =>
                       toggleActionMutation.mutate({ itemId: item.id, currentStatus: item.status })
                     }
-                    className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start gap-3 ${
+                    className={cn(
+                      "w-full text-left p-3.5 rounded-xl border cursor-pointer transition-all flex items-start gap-3",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                       isCompleted
-                        ? "bg-muted/30 border-border/60 opacity-60 line-through"
-                        : "bg-card border-border hover:border-primary/50"
-                    }`}
+                        ? "bg-muted/35 border-border/60 opacity-65"
+                        : "bg-card border-border hover:border-foreground/25 shadow-2xs"
+                    )}
                   >
-                    <button className="mt-0.5 text-primary shrink-0" aria-label="Toggle task status">
+                    <span className="mt-0.5 shrink-0" aria-hidden="true">
                       {isCompleted ? (
                         <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                       ) : (
                         <Square className="w-4 h-4 text-muted-foreground" />
                       )}
-                    </button>
+                    </span>
 
-                    <div className="space-y-0.5 flex-1 overflow-hidden">
-                      <p className="text-xs font-semibold text-foreground truncate">{item.title}</p>
+                    <div className="space-y-0.5 flex-1 min-w-0">
+                      <p
+                        className={cn(
+                          "text-xs font-semibold text-foreground truncate",
+                          isCompleted && "line-through"
+                        )}
+                      >
+                        {item.title}
+                      </p>
                       {item.description && (
-                        <p className="text-[11px] text-muted-foreground line-clamp-1">{item.description}</p>
+                        <p className="text-[11px] text-muted-foreground line-clamp-1">
+                          {item.description}
+                        </p>
                       )}
                       {item.dueDate && (
-                        <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-1">
-                          <Calendar className="w-3 h-3 text-accent" /> Due: {formatDate(item.dueDate)}
+                        <span className="text-[10px] text-muted-foreground inline-flex items-center gap-1 mt-1 tabular-nums">
+                          <Calendar className="w-3 h-3 text-accent" aria-hidden="true" /> Due:{" "}
+                          {formatDate(item.dueDate)}
                         </span>
                       )}
                     </div>
-                  </div>
+                  </button>
                 );
               })
             )}
@@ -200,73 +216,86 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
       </Card>
 
       {/* LAWYER-CITIZEN DIRECT COMMENTS */}
-      <Card className="glass-card border-border flex flex-col justify-between">
+      <Card className="flex flex-col justify-between">
         <div>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-primary" /> Matter Discussion Thread
+          <CardHeader bordered className="pb-4 mb-4">
+            <CardTitle className="flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span>Matter Discussion Thread</span>
             </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
+            <CardDescription>
               Direct communication between you and your appointed legal counsel.
             </CardDescription>
           </CardHeader>
 
-          <CardContent>
-            <div className="h-64 overflow-y-auto space-y-3 p-3 rounded-xl bg-muted/20 border border-border">
+          <CardContent className="space-y-3">
+            <div
+              aria-live="polite"
+              className="h-64 overflow-y-auto space-y-3 p-3.5 rounded-xl bg-muted/25 border border-border"
+            >
               {commentsLoading ? (
-                <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
-                  Loading discussion messages...
+                <div className="space-y-2.5">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} variant="card" className="h-14 w-full" />
+                  ))}
                 </div>
               ) : !comments || comments.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-full text-center text-xs text-muted-foreground space-y-1">
-                  <span>No comments posted yet.</span>
+                  <span className="font-semibold text-foreground">No comments posted yet.</span>
                   <span>Share notes, clarify facts, or attach replies below.</span>
                 </div>
               ) : (
                 comments.map((c) => (
-                  <div key={c.id} className="p-3 rounded-xl bg-card border border-border space-y-1 text-xs">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-foreground flex items-center gap-1.5">
-                        <User className="w-3 h-3 text-primary" /> {c.author?.fullName}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">
+                  <div key={c.id} className="p-3.5 rounded-xl bg-card border border-border space-y-1.5 text-xs shadow-2xs">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <User className="w-3.5 h-3.5 text-accent shrink-0" aria-hidden="true" />
+                        <span className="font-bold text-foreground truncate">{c.author?.fullName}</span>
+                        {c.author?.role && (
+                          <Badge
+                            variant={c.author.role === "LAWYER" ? "success" : "secondary"}
+                            size="sm"
+                          >
+                            {c.author.role}
+                          </Badge>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground tabular-nums shrink-0">
                         {formatDateTime(c.createdAt)}
                       </span>
                     </div>
-                    <p className="text-muted-foreground whitespace-pre-wrap leading-relaxed">{c.content}</p>
+                    <p className="text-foreground/90 whitespace-pre-wrap leading-relaxed">{c.content}</p>
                   </div>
                 ))
               )}
             </div>
-          </CardContent>
-        </div>
 
-        <div className="p-4 pt-0">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (newComment.trim()) postCommentMutation.mutate();
-            }}
-            className="flex items-center gap-2"
-          >
-            <Input
-              placeholder="Write a message to your advocate..."
-              className="text-xs h-9"
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              disabled={postCommentMutation.isPending}
-            />
-            <Button
-              type="submit"
-              size="sm"
-              variant="default"
-              className="h-9 px-3 gap-1 font-bold"
-              disabled={!newComment.trim() || postCommentMutation.isPending}
-              isLoading={postCommentMutation.isPending}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newComment.trim()) postCommentMutation.mutate();
+              }}
+              className="flex items-center gap-2 pt-1"
             >
-              <Send className="w-3.5 h-3.5" /> Send
-            </Button>
-          </form>
+              <Input
+                placeholder="Write a message to your advocate..."
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                disabled={postCommentMutation.isPending}
+              />
+              <Button
+                type="submit"
+                size="default"
+                variant="default"
+                leftIcon={<Send className="w-3.5 h-3.5" />}
+                disabled={!newComment.trim() || postCommentMutation.isPending}
+                isLoading={postCommentMutation.isPending}
+                className="shrink-0"
+              >
+                Send
+              </Button>
+            </form>
+          </CardContent>
         </div>
       </Card>
 
@@ -280,37 +309,32 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 my-2">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Task Title *</label>
-              <Input
-                placeholder="e.g. Procure certified copy of bank ledger statement"
-                value={actionTitle}
-                onChange={(e) => setActionTitle(e.target.value)}
-              />
-            </div>
+          <div className="space-y-4">
+            <Input
+              label="Task Title"
+              required
+              placeholder="e.g. Procure certified copy of bank ledger statement"
+              value={actionTitle}
+              onChange={(e) => setActionTitle(e.target.value)}
+            />
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Target Deadline</label>
-              <Input
-                type="date"
-                value={actionDueDate}
-                onChange={(e) => setActionDueDate(e.target.value)}
-              />
-            </div>
+            <Input
+              label="Target Deadline"
+              type="date"
+              value={actionDueDate}
+              onChange={(e) => setActionDueDate(e.target.value)}
+            />
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Notes / Instructions</label>
-              <Textarea
-                placeholder="Any specific branch address or details required..."
-                rows={3}
-                value={actionDesc}
-                onChange={(e) => setActionDesc(e.target.value)}
-              />
-            </div>
+            <Textarea
+              label="Notes / Instructions"
+              placeholder="Any specific branch address or details required..."
+              rows={3}
+              value={actionDesc}
+              onChange={(e) => setActionDesc(e.target.value)}
+            />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setShowActionModal(false)}>
               Cancel
             </Button>
@@ -323,7 +347,7 @@ export function CaseCollaboration({ caseId }: { caseId: string }) {
             >
               Create Action Item
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

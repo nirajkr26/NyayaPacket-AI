@@ -23,7 +23,7 @@ export function AdminLayout() {
       shieldToneClass="bg-destructive/5 border-destructive/20 text-destructive"
       breadcrumbBase={{ label: "System Governance", path: "/admin/dashboard" }}
       topRightBadge={
-        <Badge variant="destructive" className="text-[11px] py-1 px-2.5">
+        <Badge variant="destructive" size="lg" dot dotPulse>
           Root Audit Mode
         </Badge>
       }

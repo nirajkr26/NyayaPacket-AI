@@ -25,7 +25,8 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Input } from "../ui/Input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/Dialog";
+import { Skeleton } from "../ui/Skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/Dialog";
 import { formatBytes, formatDate, cn } from "../../lib/utils";
 
 export interface EvidenceItem {
@@ -320,29 +321,41 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
   return (
     <div className="space-y-5">
       {/* Upload Dropzone */}
-      <Card className="border-border bg-card">
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-              <UploadCloud className="w-5 h-5 text-primary" /> Evidence Vault
-            </CardTitle>
-            <Badge variant="outline" className="text-[10px]">
+      <Card>
+        <CardHeader
+          className="pb-3"
+          action={
+            <Badge variant="outline" size="sm" dot>
               SHA-256 Cryptographically Sealed
             </Badge>
-          </div>
-          <CardDescription className="text-xs text-muted-foreground">
+          }
+        >
+          <CardTitle className="flex items-center gap-2">
+            <UploadCloud className="w-5 h-5 text-accent" aria-hidden="true" />
+            <span>Evidence Vault</span>
+          </CardTitle>
+          <CardDescription>
             Drop single or multiple files (receipts, WhatsApp screenshots, legal notices, audio recordings). Files are hashed in-browser and OCR-indexed automatically.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Input
+            inputSize="sm"
             placeholder="Optional label for single file upload (e.g. Oct 2026 Rent Receipt or Service Center Denial Email)"
             value={uploadDescription}
             onChange={(e) => setUploadDescription(e.target.value)}
-            className="text-xs h-9"
           />
 
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Upload evidence files by clicking or dragging and dropping"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               setIsDragging(true);
@@ -356,9 +369,10 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
             onClick={() => fileInputRef.current?.click()}
             className={cn(
               "border-2 border-dashed rounded-2xl p-7 text-center cursor-pointer transition-all duration-150",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
               isDragging
-                ? "border-primary bg-primary/10 scale-[0.99]"
-                : "border-border hover:border-primary/50 hover:bg-muted/20"
+                ? "border-accent bg-accent/10 scale-[0.99]"
+                : "border-border hover:border-accent/60 hover:bg-muted/25"
             )}
           >
             <input
@@ -369,11 +383,11 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
               className="hidden"
               accept=".pdf,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.ogg,.doc,.docx"
             />
-            <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2.5">
-              <UploadCloud className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary dark:bg-accent/15 dark:text-accent flex items-center justify-center mx-auto mb-2.5">
+              <UploadCloud className="w-5 h-5" aria-hidden="true" />
             </div>
             <p className="text-xs sm:text-sm font-bold text-foreground">
-              Click or drag & drop one or more evidence files
+              Click or drag &amp; drop one or more evidence files
             </p>
             <p className="text-[11px] text-muted-foreground mt-1">
               PDF, PNG, JPG, WEBP, MP3, WAV, M4A, DOCX (Max 100MB per file)
@@ -382,13 +396,19 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
           {uploadProgress !== null && (
             <div className="p-3.5 rounded-xl bg-muted/40 border border-border space-y-2">
-              <div className="flex justify-between text-xs font-semibold">
+              <div className="flex justify-between text-xs font-semibold tabular-nums">
                 <span>{uploadStatusText || "Hashing & Uploading..."}</span>
                 <span>{uploadProgress}%</span>
               </div>
-              <div className="w-full bg-border h-2 rounded-full overflow-hidden">
+              <div
+                role="progressbar"
+                aria-valuenow={uploadProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="w-full bg-border h-2 rounded-full overflow-hidden"
+              >
                 <div
-                  className="bg-primary h-full transition-all duration-300 rounded-full"
+                  className="bg-accent h-full transition-all duration-300 rounded-full"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
@@ -396,8 +416,11 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
           )}
 
           {actionError && (
-            <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{actionError}</span>
             </div>
           )}
@@ -406,35 +429,37 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
       {/* Filter & Search Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter evidence by type">
           {(["ALL", "DOCUMENT", "IMAGE", "AUDIO"] as const).map((t) => (
-            <button
+            <Button
               key={t}
               type="button"
+              size="xs"
+              variant={typeFilter === t ? "default" : "outline"}
               onClick={() => setTypeFilter(t)}
-              className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors",
-                typeFilter === t
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-card border-border text-muted-foreground hover:text-foreground"
-              )}
             >
               {t === "ALL" ? `All (${evidenceItems?.length || 0})` : t}
-            </button>
+            </Button>
           ))}
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              placeholder="Search filenames, labels, or OCR text..."
-              className="pl-8 h-8 text-xs"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <Button variant="ghost" size="sm" onClick={() => refetch()} className="h-8 text-xs gap-1 shrink-0">
+          <Input
+            inputSize="sm"
+            leftIcon={<Search />}
+            placeholder="Search filenames, labels, or OCR text..."
+            containerClassName="w-full sm:w-64"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => refetch()}
+            aria-label="Refresh evidence list"
+            title="Refresh evidence list"
+          >
             <RefreshCw className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -442,13 +467,13 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
       {/* Evidence List */}
       {isLoading ? (
-        <div className="space-y-2">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-16 rounded-xl bg-muted/40 animate-pulse border border-border" />
+        <div className="space-y-2.5">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} variant="card" className="h-18 w-full" />
           ))}
         </div>
       ) : filteredItems.length === 0 ? (
-        <Card className="p-8 text-center border-dashed border-border text-xs text-muted-foreground">
+        <Card variant="muted" className="border-dashed p-8 text-center text-xs text-muted-foreground">
           {evidenceItems && evidenceItems.length > 0
             ? "No evidence items match your current filter."
             : "No evidence documents attached to this case yet. Upload contracts, notices, or payment proofs above."}
@@ -458,10 +483,10 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
           {filteredItems.map((item) => (
             <Card
               key={item.id}
-              className="border-border bg-card hover:border-primary/30 transition-all p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="hover:border-foreground/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
               <div className="flex items-start gap-3 overflow-hidden flex-1">
-                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-muted/80 border border-border/60 flex items-center justify-center shrink-0">
                   {getFileIcon(item.fileType)}
                 </div>
                 <div className="space-y-1 overflow-hidden flex-1">
@@ -470,28 +495,28 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
                       {item.originalName}
                     </p>
                     {item.description && (
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" size="sm">
                         {item.description}
                       </Badge>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
                     <span>{formatBytes(parseInt(item.fileSize, 10))}</span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
                     <span>Uploaded {formatDate(item.uploadedAt)}</span>
-                    <span>•</span>
+                    <span aria-hidden="true">•</span>
                     <button
                       type="button"
                       onClick={() => handleCopyHash(item.sha256)}
-                      className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground hover:text-foreground bg-muted/60 px-1.5 py-0.5 rounded transition-colors"
+                      className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground hover:text-foreground bg-muted/60 px-1.5 py-0.5 rounded border border-border/50 transition-colors cursor-pointer"
                       title="Click to copy full SHA-256 hash"
                     >
-                      <Shield className="w-2.5 h-2.5 text-accent" />
+                      <Shield className="w-2.5 h-2.5 text-accent" aria-hidden="true" />
                       <span>{item.sha256.slice(0, 10)}...</span>
                       {copiedHash === item.sha256 ? (
-                        <Check className="w-3 h-3 text-emerald-500" />
+                        <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" />
                       ) : (
-                        <Copy className="w-3 h-3" />
+                        <Copy className="w-3 h-3" aria-hidden="true" />
                       )}
                     </button>
                   </div>
@@ -505,33 +530,34 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs gap-1"
+                  leftIcon={<Eye className="w-3.5 h-3.5" />}
                   onClick={() => openInspector(item)}
                 >
-                  <Eye className="w-3.5 h-3.5" /> Inspect
+                  Inspect
                 </Button>
 
                 {item.processingStatus === "FAILED" && (
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 text-xs gap-1 text-amber-600"
+                    className="text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/10"
+                    leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
                     onClick={() => reprocessMutation.mutate(item.id)}
                     isLoading={reprocessMutation.isPending}
                     title="Retry OCR / Transcription"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" /> Retry
+                    Retry
                   </Button>
                 )}
 
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
+                  size="icon-sm"
                   onClick={() => {
                     setEditingEvidence(item);
                     setEditDescInput(item.description || "");
                   }}
+                  aria-label="Edit label"
                   title="Edit label"
                 >
                   <Pencil className="w-3.5 h-3.5" />
@@ -539,9 +565,9 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
+                  size="icon-sm"
                   onClick={() => handleDownload(item.id)}
+                  aria-label="Download original file"
                   title="Download original file"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -549,9 +575,10 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                  size="icon-sm"
+                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                   onClick={() => setDeletingEvidence(item)}
+                  aria-label="Delete evidence"
                   title="Delete evidence"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -564,13 +591,13 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
       {/* Rich Evidence Inspector Modal */}
       <Dialog open={!!viewingEvidence} onOpenChange={() => setViewingEvidence(null)}>
-        <DialogContent className="max-w-4xl" onClose={() => setViewingEvidence(null)}>
+        <DialogContent size="xl" onClose={() => setViewingEvidence(null)}>
           {viewingEvidence && (
-            <div className="space-y-4 pt-2">
+            <div className="space-y-4">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-base">
-                  <FileText className="w-4 h-4 text-primary" />
-                  {viewingEvidence.originalName}
+                  <FileText className="w-4 h-4 text-accent" aria-hidden="true" />
+                  <span className="truncate">{viewingEvidence.originalName}</span>
                 </DialogTitle>
                 <DialogDescription className="font-mono text-[11px] break-all">
                   SHA-256: {viewingEvidence.sha256}
@@ -578,7 +605,6 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
               </DialogHeader>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Original File Preview */}
                 <div className="space-y-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     Original File Preview
@@ -614,7 +640,6 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
                   </div>
                 </div>
 
-                {/* Extracted Text / Transcript */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -623,44 +648,48 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
                     {viewingEvidence.extractedText && (
                       <Button
                         variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-[11px] gap-1"
+                        size="xs"
+                        leftIcon={copiedText ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                         onClick={() => {
                           navigator.clipboard.writeText(viewingEvidence.extractedText || "");
                           setCopiedText(true);
                           setTimeout(() => setCopiedText(false), 1800);
                         }}
                       >
-                        {copiedText ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                         {copiedText ? "Copied" : "Copy Text"}
                       </Button>
                     )}
                   </div>
-                  <div className="p-4 rounded-xl bg-muted/50 border border-border text-xs leading-relaxed h-72 overflow-y-auto whitespace-pre-wrap font-sans">
+                  <div className="p-4 rounded-xl bg-muted/45 border border-border text-xs leading-relaxed h-72 overflow-y-auto whitespace-pre-wrap font-sans">
                     {viewingEvidence.extractedText || "No textual content extracted yet."}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-border">
+              <DialogFooter className="sm:justify-between">
                 <Button
                   variant="outline"
                   size="sm"
+                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
                   onClick={() => reprocessMutation.mutate(viewingEvidence.id)}
                   isLoading={reprocessMutation.isPending}
-                  className="gap-1.5 text-xs"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Re-run Extraction
+                  Re-run Extraction
                 </Button>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => handleDownload(viewingEvidence.id)} className="gap-1.5 text-xs">
-                    <Download className="w-3.5 h-3.5" /> Download
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
+                    onClick={() => handleDownload(viewingEvidence.id)}
+                  >
+                    Download
                   </Button>
                   <Button variant="default" size="sm" onClick={() => setViewingEvidence(null)}>
                     Close
                   </Button>
                 </div>
-              </div>
+              </DialogFooter>
             </div>
           )}
         </DialogContent>
@@ -668,11 +697,11 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
 
       {/* Edit Description Modal */}
       <Dialog open={!!editingEvidence} onOpenChange={(o) => !o && setEditingEvidence(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="sm" onClose={() => setEditingEvidence(null)}>
           <DialogHeader>
             <DialogTitle>Edit Evidence Label</DialogTitle>
-            <DialogDescription className="text-xs">
-              Add a descriptive label for <span className="font-semibold">{editingEvidence?.originalName}</span>.
+            <DialogDescription>
+              Add a descriptive label for <span className="font-semibold text-foreground">{editingEvidence?.originalName}</span>.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -681,36 +710,37 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
               if (!editingEvidence) return;
               updateDescMutation.mutate({ id: editingEvidence.id, description: editDescInput });
             }}
-            className="space-y-4 pt-2"
+            className="space-y-4"
           >
             <Input
+              label="Descriptive Label"
               placeholder="e.g. Signed Lease Agreement Page 1-4"
               value={editDescInput}
               onChange={(e) => setEditDescInput(e.target.value)}
             />
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditingEvidence(null)}>
                 Cancel
               </Button>
               <Button type="submit" isLoading={updateDescMutation.isPending}>
                 Save Label
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Delete Confirmation Modal */}
       <Dialog open={!!deletingEvidence} onOpenChange={(o) => !o && setDeletingEvidence(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent size="sm" onClose={() => setDeletingEvidence(null)}>
           <DialogHeader>
             <DialogTitle className="text-destructive">Remove Evidence File?</DialogTitle>
-            <DialogDescription className="text-xs">
+            <DialogDescription>
               Are you sure you want to remove{" "}
               <span className="font-semibold text-foreground">{deletingEvidence?.originalName}</span> from this case?
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setDeletingEvidence(null)}>
               Cancel
             </Button>
@@ -721,7 +751,7 @@ export function EvidenceManager({ caseId }: { caseId: string }) {
             >
               Remove File
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

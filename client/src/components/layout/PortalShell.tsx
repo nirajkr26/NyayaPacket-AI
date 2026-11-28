@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { NotificationBell } from "./NotificationBell";
+import { Button } from "../ui/Button";
 import { cn } from "../../lib/utils";
 
 export interface PortalNavItem {
@@ -65,12 +66,22 @@ export function PortalShell({
   }, [collapsed]);
 
   useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") setMobileMenuOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
 
   const handleLogout = () => {
     logout();
@@ -92,27 +103,39 @@ export function PortalShell({
 
   return (
     <div className="min-h-screen bg-background text-foreground flex">
+      <a
+        href="#portal-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Skip to workspace
+      </a>
+
       {/* Mobile Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[1px] md:hidden"
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] md:hidden animate-in fade-in duration-150"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar (Desktop + Mobile Drawer) */}
       <aside
+        aria-label={`${portalName} sidebar`}
         className={cn(
           "fixed inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200 ease-out md:sticky md:top-0 md:h-screen shrink-0",
           collapsed ? "md:w-[74px]" : "md:w-64",
-          mobileMenuOpen ? "w-64 translate-x-0" : "w-64 -translate-x-full md:translate-x-0"
+          mobileMenuOpen ? "w-64 translate-x-0 shadow-2xl" : "w-64 -translate-x-full md:translate-x-0"
         )}
       >
         {/* Brand Header */}
-        <div className="h-14 px-4 border-b border-border flex items-center justify-between gap-2 shrink-0">
-          <Link to="/" className="flex items-center gap-2.5 min-w-0">
+        <div className="h-14 px-3.5 border-b border-border flex items-center justify-between gap-2 shrink-0">
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
             <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-xs", brandAccentClass)}>
-              <BrandIcon className="w-4 h-4" />
+              <BrandIcon className="w-4 h-4" aria-hidden="true" />
             </div>
             {!collapsed && (
               <div className="min-w-0">
@@ -126,28 +149,33 @@ export function PortalShell({
             )}
           </Link>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={() => setMobileMenuOpen(false)}
-            className="md:hidden p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+            className="md:hidden"
             aria-label="Close sidebar"
           >
             <X className="w-4 h-4" />
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={() => setCollapsed((c) => !c)}
-            className="hidden md:flex p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="hidden md:inline-flex"
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
           >
             {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-          </button>
+          </Button>
         </div>
 
         {/* Navigation Links */}
-        <nav className="p-3 flex-1 space-y-1 overflow-y-auto">
+        <nav aria-label={navGroupLabel} className="p-3 flex-1 space-y-1 overflow-y-auto">
           {!collapsed && (
             <p className="px-3 pt-1 pb-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
               {navGroupLabel}
@@ -160,17 +188,18 @@ export function PortalShell({
               <Link
                 key={item.path}
                 to={item.path}
+                aria-current={active ? "page" : undefined}
                 onClick={() => setMobileMenuOpen(false)}
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all relative",
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   collapsed && "justify-center px-2",
                   active
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
               </Link>
             );
@@ -181,7 +210,7 @@ export function PortalShell({
         {!collapsed && (
           <div className={cn("p-3.5 mx-3 mb-3 rounded-xl border text-[11px] space-y-1", shieldToneClass)}>
             <div className="flex items-center gap-1.5 font-bold">
-              <ShieldIcon className="w-3.5 h-3.5 shrink-0" />
+              <ShieldIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{shieldTitle}</span>
             </div>
             <p className="leading-relaxed opacity-90 text-[10px]">{shieldDescription}</p>
@@ -189,9 +218,17 @@ export function PortalShell({
         )}
 
         {/* User Profile & Sign Out Footer */}
-        <div className="p-3 border-t border-border flex items-center justify-between gap-2 shrink-0">
-          <div className={cn("flex items-center gap-2.5 min-w-0", collapsed && "mx-auto")}>
-            <div className="w-8 h-8 rounded-lg bg-secondary text-secondary-foreground font-bold flex items-center justify-center text-xs shrink-0 border border-border">
+        <div
+          className={cn(
+            "p-3 border-t border-border flex items-center gap-2 shrink-0",
+            collapsed ? "flex-col justify-center" : "justify-between"
+          )}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              title={collapsed ? `${user?.fullName || "User"} (${user?.role || ""})` : undefined}
+              className="w-8 h-8 rounded-lg bg-secondary text-secondary-foreground font-bold flex items-center justify-center text-xs shrink-0 border border-border"
+            >
               {initials}
             </div>
             {!collapsed && (
@@ -204,17 +241,17 @@ export function PortalShell({
             )}
           </div>
 
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-              title="Sign Out"
-              aria-label="Sign Out"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={handleLogout}
+            className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+            title="Sign Out"
+            aria-label="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </Button>
         </div>
       </aside>
 
@@ -222,23 +259,25 @@ export function PortalShell({
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Command Header */}
         <header className="sticky top-0 z-30 h-14 border-b border-border bg-card/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-1.5 rounded-lg text-foreground hover:bg-muted"
+              className="md:hidden"
               aria-label="Open navigation"
             >
               <Menu className="w-5 h-5" />
-            </button>
+            </Button>
 
-            <nav className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
               <Link to={breadcrumbBase.path} className="font-semibold hover:text-foreground transition-colors truncate">
                 {breadcrumbBase.label}
               </Link>
               {activeNav && (
                 <>
-                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-50" aria-hidden="true" />
                   <span className="font-semibold text-foreground truncate">{activeNav.label}</span>
                 </>
               )}
@@ -247,21 +286,27 @@ export function PortalShell({
 
           <div className="flex items-center gap-2 shrink-0">
             <NotificationBell />
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={toggleTheme}
-              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              title="Toggle theme"
-              aria-label="Toggle theme"
+              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="rounded-xl border border-transparent hover:border-border"
             >
-              {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-            </button>
+              {theme === "dark" ? (
+                <Sun className="w-4 h-4 text-accent" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+            </Button>
             {topRightBadge}
           </div>
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main id="portal-main-content" className="flex-1 w-full max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <Outlet />
         </main>
       </div>
