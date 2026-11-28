@@ -1,4 +1,4 @@
-import { ShieldAlert, BarChart3, Award, Users, FolderLock, Activity, History, Lock } from "lucide-react";
+import { ShieldAlert, BarChart3, Award, Users, FolderLock, Tags, Activity, History, Lock } from "lucide-react";
 import { PortalShell } from "../layout/PortalShell";
 import { Badge } from "../ui/Badge";
 
@@ -14,6 +14,7 @@ export function AdminLayout() {
         { label: "Advocate Verification", path: "/admin/lawyers", icon: Award },
         { label: "User Accounts", path: "/admin/users", icon: Users },
         { label: "Case Monitoring", path: "/admin/cases", icon: FolderLock },
+        { label: "Categories & Taxonomy", path: "/admin/taxonomy", icon: Tags },
         { label: "Queue Engine", path: "/admin/queues", icon: Activity },
         { label: "System Audit Logs", path: "/admin/audit-logs", icon: History },
       ]}

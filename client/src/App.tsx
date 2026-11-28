@@ -35,6 +35,7 @@ const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage").then(m 
 const AdminCasesPage = lazy(() => import("./pages/admin/AdminCasesPage").then(m => ({ default: m.AdminCasesPage })));
 const AdminAuditLogsPage = lazy(() => import("./pages/admin/AdminAuditLogsPage").then(m => ({ default: m.AdminAuditLogsPage })));
 const AdminQueuesPage = lazy(() => import("./pages/admin/AdminQueuesPage").then(m => ({ default: m.AdminQueuesPage })));
+const AdminTaxonomyPage = lazy(() => import("./pages/admin/AdminTaxonomyPage").then(m => ({ default: m.AdminTaxonomyPage })));
 
 // Fallback Loading Spinner
 function PageLoader() {
@@ -121,6 +122,7 @@ export default function App() {
                   <Route path="lawyers" element={<AdminLawyerVerificationPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="cases" element={<AdminCasesPage />} />
+                  <Route path="taxonomy" element={<AdminTaxonomyPage />} />
                   <Route path="queues" element={<AdminQueuesPage />} />
                   <Route path="audit-logs" element={<AdminAuditLogsPage />} />
                 </Route>

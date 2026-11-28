@@ -361,3 +361,360 @@ adminRouter.get("/queues/status", async (_req, res) => {
     return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
   }
 });
+
+// ---------------- TAXONOMY MANAGEMENT (CASE CATEGORIES & PRACTICE AREAS) ----------------
+
+function slugifyLabel(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+async function invalidateTaxonomyCaches() {
+  try {
+    await redis.del("cache:categories:active", ADMIN_METRICS_CACHE_KEY);
+  } catch {
+    // Non-fatal cache invalidation failure
+  }
+}
+
+const createCategorySchema = z.object({
+  name: z.string().trim().min(2, "Category name must be at least 2 characters").max(100),
+  slug: z.string().trim().min(2).max(100).optional(),
+  description: z.string().trim().max(500).optional().nullable(),
+  isActive: z.boolean().optional().default(true),
+});
+
+const updateCategorySchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  slug: z.string().trim().min(2).max(100).optional(),
+  description: z.string().trim().max(500).optional().nullable(),
+  isActive: z.boolean().optional(),
+});
+
+const createPracticeAreaSchema = z.object({
+  name: z.string().trim().min(2, "Practice area name must be at least 2 characters").max(100),
+  slug: z.string().trim().min(2).max(100).optional(),
+  description: z.string().trim().max(500).optional().nullable(),
+});
+
+const updatePracticeAreaSchema = createPracticeAreaSchema.partial();
+
+/**
+ * GET /api/v1/admin/categories
+ * List all dispute categories (active & inactive) with linked case counts
+ */
+adminRouter.get("/categories", async (_req, res) => {
+  try {
+    const categories = await withDbRetry((client) =>
+      client.caseCategory.findMany({
+        orderBy: { name: "asc" },
+        include: {
+          _count: { select: { cases: true } },
+        },
+      })
+    );
+    return sendSuccess(res, categories, "Case categories retrieved");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * POST /api/v1/admin/categories
+ * Create a new dispute category
+ */
+adminRouter.post("/categories", async (req, res) => {
+  try {
+    const parsed = createCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid category payload", 400, parsed.error.flatten());
+    }
+
+    const { name, description, isActive } = parsed.data;
+    const slug = slugifyLabel(parsed.data.slug || name);
+    if (!slug) {
+      return sendError(res, "VALIDATION_ERROR", "A valid slug could not be derived from the name", 400);
+    }
+
+    const existing = await prisma.caseCategory.findFirst({
+      where: { OR: [{ name: { equals: name, mode: "insensitive" } }, { slug }] },
+    });
+    if (existing) {
+      return sendError(res, "CONFLICT", "A dispute category with this name or slug already exists", 409);
+    }
+
+    const created = await prisma.caseCategory.create({
+      data: { name, slug, description: description || null, isActive },
+      include: { _count: { select: { cases: true } } },
+    });
+
+    await invalidateTaxonomyCaches();
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "CASE_CATEGORY_CREATED",
+      resourceType: "CASE_CATEGORY",
+      resourceId: created.id,
+      metadata: { name: created.name, slug: created.slug, isActive: created.isActive },
+    });
+
+    return sendSuccess(res, created, "Case category created successfully", 201);
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * PATCH /api/v1/admin/categories/:id
+ * Update dispute category metadata or active status
+ */
+adminRouter.patch("/categories/:id", async (req, res) => {
+  try {
+    const id = req.params.id as string;
+    const parsed = updateCategorySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid category update payload", 400, parsed.error.flatten());
+    }
+
+    const existing = await prisma.caseCategory.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, "NOT_FOUND", "Case category not found", 404);
+    }
+
+    const nextSlug = parsed.data.slug !== undefined ? slugifyLabel(parsed.data.slug) : undefined;
+    if (parsed.data.slug !== undefined && !nextSlug) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid slug", 400);
+    }
+
+    if (parsed.data.name || nextSlug) {
+      const conflict = await prisma.caseCategory.findFirst({
+        where: {
+          id: { not: id },
+          OR: [
+            ...(parsed.data.name ? [{ name: { equals: parsed.data.name, mode: "insensitive" as const } }] : []),
+            ...(nextSlug ? [{ slug: nextSlug }] : []),
+          ],
+        },
+      });
+      if (conflict) {
+        return sendError(res, "CONFLICT", "Another category already uses this name or slug", 409);
+      }
+    }
+
+    const updated = await prisma.caseCategory.update({
+      where: { id },
+      data: {
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+        ...(parsed.data.description !== undefined ? { description: parsed.data.description || null } : {}),
+        ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+      },
+      include: { _count: { select: { cases: true } } },
+    });
+
+    await invalidateTaxonomyCaches();
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "CASE_CATEGORY_UPDATED",
+      resourceType: "CASE_CATEGORY",
+      resourceId: updated.id,
+      metadata: { name: updated.name, slug: updated.slug, isActive: updated.isActive },
+    });
+
+    return sendSuccess(res, updated, "Case category updated successfully");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * DELETE /api/v1/admin/categories/:id
+ * Delete an unused dispute category (blocked if cases reference it)
+ */
+adminRouter.delete("/categories/:id", async (req, res) => {
+  try {
+    const id = req.params.id as string;
+    const existing = await prisma.caseCategory.findUnique({
+      where: { id },
+      include: { _count: { select: { cases: true } } },
+    });
+    if (!existing) {
+      return sendError(res, "NOT_FOUND", "Case category not found", 404);
+    }
+    if (existing._count.cases > 0) {
+      return sendError(
+        res,
+        "CONFLICT",
+        `Cannot delete category linked to ${existing._count.cases} case(s). Deactivate it instead.`,
+        409
+      );
+    }
+
+    await prisma.caseCategory.delete({ where: { id } });
+    await invalidateTaxonomyCaches();
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "CASE_CATEGORY_DELETED",
+      resourceType: "CASE_CATEGORY",
+      resourceId: id,
+      metadata: { name: existing.name, slug: existing.slug },
+    });
+
+    return sendSuccess(res, { id }, "Case category deleted successfully");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * GET /api/v1/admin/practice-areas
+ * List all advocate practice areas with linked lawyer counts
+ */
+adminRouter.get("/practice-areas", async (_req, res) => {
+  try {
+    const areas = await withDbRetry((client) =>
+      client.practiceArea.findMany({
+        orderBy: { name: "asc" },
+        include: {
+          _count: { select: { lawyers: true } },
+        },
+      })
+    );
+    return sendSuccess(res, areas, "Practice areas retrieved");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * POST /api/v1/admin/practice-areas
+ * Create a new advocate practice area
+ */
+adminRouter.post("/practice-areas", async (req, res) => {
+  try {
+    const parsed = createPracticeAreaSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid practice area payload", 400, parsed.error.flatten());
+    }
+
+    const { name, description } = parsed.data;
+    const slug = slugifyLabel(parsed.data.slug || name);
+    if (!slug) {
+      return sendError(res, "VALIDATION_ERROR", "A valid slug could not be derived from the name", 400);
+    }
+
+    const existing = await prisma.practiceArea.findFirst({
+      where: { OR: [{ name: { equals: name, mode: "insensitive" } }, { slug }] },
+    });
+    if (existing) {
+      return sendError(res, "CONFLICT", "A practice area with this name or slug already exists", 409);
+    }
+
+    const created = await prisma.practiceArea.create({
+      data: { name, slug, description: description || null },
+      include: { _count: { select: { lawyers: true } } },
+    });
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "PRACTICE_AREA_CREATED",
+      resourceType: "PRACTICE_AREA",
+      resourceId: created.id,
+      metadata: { name: created.name, slug: created.slug },
+    });
+
+    return sendSuccess(res, created, "Practice area created successfully", 201);
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * PATCH /api/v1/admin/practice-areas/:id
+ * Update an advocate practice area
+ */
+adminRouter.patch("/practice-areas/:id", async (req, res) => {
+  try {
+    const id = req.params.id as string;
+    const parsed = updatePracticeAreaSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid practice area update payload", 400, parsed.error.flatten());
+    }
+
+    const existing = await prisma.practiceArea.findUnique({ where: { id } });
+    if (!existing) {
+      return sendError(res, "NOT_FOUND", "Practice area not found", 404);
+    }
+
+    const nextSlug = parsed.data.slug !== undefined ? slugifyLabel(parsed.data.slug) : undefined;
+    if (parsed.data.slug !== undefined && !nextSlug) {
+      return sendError(res, "VALIDATION_ERROR", "Invalid slug", 400);
+    }
+
+    const updated = await prisma.practiceArea.update({
+      where: { id },
+      data: {
+        ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+        ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+        ...(parsed.data.description !== undefined ? { description: parsed.data.description || null } : {}),
+      },
+      include: { _count: { select: { lawyers: true } } },
+    });
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "PRACTICE_AREA_UPDATED",
+      resourceType: "PRACTICE_AREA",
+      resourceId: updated.id,
+      metadata: { name: updated.name, slug: updated.slug },
+    });
+
+    return sendSuccess(res, updated, "Practice area updated successfully");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});
+
+/**
+ * DELETE /api/v1/admin/practice-areas/:id
+ * Delete an unused practice area
+ */
+adminRouter.delete("/practice-areas/:id", async (req, res) => {
+  try {
+    const id = req.params.id as string;
+    const existing = await prisma.practiceArea.findUnique({
+      where: { id },
+      include: { _count: { select: { lawyers: true } } },
+    });
+    if (!existing) {
+      return sendError(res, "NOT_FOUND", "Practice area not found", 404);
+    }
+    if (existing._count.lawyers > 0) {
+      return sendError(
+        res,
+        "CONFLICT",
+        `Cannot delete practice area linked to ${existing._count.lawyers} advocate profile(s).`,
+        409
+      );
+    }
+
+    await prisma.practiceArea.delete({ where: { id } });
+
+    await logAuditEvent({
+      actorId: req.user!.id,
+      action: "PRACTICE_AREA_DELETED",
+      resourceType: "PRACTICE_AREA",
+      resourceId: id,
+      metadata: { name: existing.name, slug: existing.slug },
+    });
+
+    return sendSuccess(res, { id }, "Practice area deleted successfully");
+  } catch (err: any) {
+    return sendError(res, "INTERNAL_SERVER_ERROR", err.message, 500);
+  }
+});

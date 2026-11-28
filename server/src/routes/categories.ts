@@ -56,3 +56,26 @@ categoriesRouter.get("/", async (_req: Request, res: Response, next: NextFunctio
     next(err);
   }
 });
+
+/**
+ * GET /api/v1/categories/practice-areas
+ * Returns all advocate practice areas
+ */
+categoriesRouter.get("/practice-areas", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const areas = await withDbRetry((client) =>
+      client.practiceArea.findMany({
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+        },
+      })
+    );
+    return sendSuccess(res, areas, "Practice areas retrieved successfully");
+  } catch (err) {
+    next(err);
+  }
+});
