@@ -138,3 +138,37 @@ authRouter.post("/google-url", async (req: Request, res: Response, next: NextFun
     next(err);
   }
 });
+
+/**
+ * POST /api/v1/auth/google-session
+ * Server-side proxy to resolve Neon Better Auth session (supports neon_auth_session_verifier when 3rd-party cookies are blocked)
+ */
+authRouter.post("/google-session", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!process.env.AUTH_URL) {
+      return sendSuccess(res, { user: null }, "AUTH_URL not configured");
+    }
+
+    const verifier = typeof req.body?.verifier === "string" ? req.body.verifier.trim() : "";
+    const authBase = process.env.AUTH_URL.replace(/\/+$/, "");
+    const url = verifier
+      ? `${authBase}/get-session?neon_auth_session_verifier=${encodeURIComponent(verifier)}`
+      : `${authBase}/get-session`;
+
+    const headers: Record<string, string> = {};
+    if (req.headers.cookie) {
+      headers.cookie = req.headers.cookie;
+    }
+
+    const response = await fetch(url, { method: "GET", headers });
+    if (!response.ok) {
+      return sendSuccess(res, { user: null }, "No active OAuth session");
+    }
+
+    const data: any = await response.json();
+    const sessionUser = data?.user || data?.data?.user || null;
+    return sendSuccess(res, { user: sessionUser }, "OAuth session checked");
+  } catch (err) {
+    next(err);
+  }
+});

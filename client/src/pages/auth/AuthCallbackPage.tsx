@@ -30,16 +30,22 @@ export function AuthCallbackPage() {
         const savedName =
           searchParams.get("name") ||
           localStorage.getItem("nyayapacket_auth_name") ||
-          localStorage.getItem("nyayapacket_user_name") ||
           "";
         const savedEmail = searchParams.get("email") || localStorage.getItem("nyayapacket_auth_email") || "";
+        const verifier =
+          searchParams.get("neon_auth_session_verifier") ||
+          searchParams.get("session_verifier") ||
+          "";
 
         // 1. Check if Neon Better Auth has an active session from Google OAuth redirect
         try {
           const authBase =
             import.meta.env.VITE_AUTH_URL ||
             "https://ep-empty-butterfly-b30wnp3m.neonauth.c-4.ap-southeast-1.aws.neon.tech/neondb/auth";
-          const authUrl = `${authBase.replace(/\/+$/, "")}/get-session`;
+          const cleanBase = authBase.replace(/\/+$/, "");
+          const authUrl = verifier
+            ? `${cleanBase}/get-session?neon_auth_session_verifier=${encodeURIComponent(verifier)}`
+            : `${cleanBase}/get-session`;
           const sessionRes = await fetch(authUrl, {
             method: "GET",
             credentials: "include",
@@ -47,24 +53,49 @@ export function AuthCallbackPage() {
 
           if (sessionRes.ok) {
             const sessionData = await sessionRes.json();
-            if (sessionData?.user) {
-              let realName = sessionData.user.name || sessionData.user.email?.split("@")[0] || "Niraj Kumar";
+            const googleUser = sessionData?.user || sessionData?.data?.user;
+            if (googleUser?.email) {
+              let realName = googleUser.name || googleUser.email.split("@")[0] || "User";
               if (targetRole === "LAWYER" && !realName.toLowerCase().startsWith("adv")) {
                 realName = `Adv. ${realName}`;
               }
-              const realEmail = sessionData.user.email;
-
               setStatusText(`Welcome ${realName}. Synchronizing legal registry...`);
               await loginWithCustomUser({
                 role: targetRole,
                 name: realName,
-                email: realEmail,
+                email: googleUser.email,
               });
               return;
             }
           }
         } catch {
-          // Neon get-session check failed or was not reachable; proceed to standard processing
+          // Proceed to server-side verifier exchange if third-party cookies were blocked
+        }
+
+        // 1b. Server-side verifier exchange (works even when browser Shields block 3rd-party cookies)
+        if (verifier) {
+          try {
+            const serverSession = await api.post<{ user: { email?: string; name?: string } | null }>(
+              "/auth/google-session",
+              { verifier }
+            );
+            const googleUser = serverSession.data?.user;
+            if (googleUser?.email) {
+              let realName = googleUser.name || googleUser.email.split("@")[0] || "User";
+              if (targetRole === "LAWYER" && !realName.toLowerCase().startsWith("adv")) {
+                realName = `Adv. ${realName}`;
+              }
+              setStatusText(`Welcome ${realName}. Synchronizing legal registry...`);
+              await loginWithCustomUser({
+                role: targetRole,
+                name: realName,
+                email: googleUser.email,
+              });
+              return;
+            }
+          } catch {
+            // Fall through to token/demo checks
+          }
         }
 
         const demo = searchParams.get("demo");
@@ -76,10 +107,19 @@ export function AuthCallbackPage() {
             : targetRole;
 
           const fallbackName =
-            savedName || (demoRole === "LAWYER" ? "Adv. Vikram Sharma" : "Niraj Kumar");
+            savedName ||
+            (demoRole === "ADMIN"
+              ? "Demo Administrator"
+              : demoRole === "LAWYER"
+                ? "Adv. Vikram Sharma"
+                : "Rahul Sharma");
           const fallbackEmail =
             savedEmail ||
-            (demoRole === "LAWYER" ? "vikram.sharma@nyayapacket.in" : "niraj.kumar@nyayapacket.in");
+            (demoRole === "ADMIN"
+              ? "admin@nyayapacket.in"
+              : demoRole === "LAWYER"
+                ? "vikram.sharma@nyayapacket.in"
+                : "rahul.sharma@nyayapacket.in");
 
           setStatusText(`Provisioning ${demoRole === "LAWYER" ? "Advocate Workspace" : "Citizen Workspace"}...`);
           await loginWithCustomUser({
@@ -120,19 +160,17 @@ export function AuthCallbackPage() {
             }
           }
         } catch {
-          // Fallback gracefully preserving user identity & role
-          const fallbackName =
-            savedName || (targetRole === "LAWYER" ? "Adv. Vikram Sharma" : "Niraj Kumar");
-          const fallbackEmail =
-            savedEmail ||
-            (targetRole === "LAWYER" ? "vikram.sharma@nyayapacket.in" : "niraj.kumar@nyayapacket.in");
-
-          await loginWithCustomUser({
-            role: targetRole,
-            name: fallbackName,
-            email: fallbackEmail,
-          });
-          return;
+          if (savedEmail) {
+            await loginWithCustomUser({
+              role: targetRole,
+              name: savedName || undefined,
+              email: savedEmail,
+            });
+            return;
+          }
+          throw new Error(
+            "Could not read your Google OAuth session. If you are using Brave Shields or strict cookie blocking, allow third-party cookies for this site or sign in with your email."
+          );
         }
 
         await refreshUser();
@@ -191,15 +229,15 @@ export function AuthCallbackPage() {
                     onClick={() =>
                       loginWithCustomUser({
                         role: targetRole,
-                        name: targetRole === "LAWYER" ? "Adv. Vikram Sharma" : "Niraj Kumar",
+                        name: targetRole === "LAWYER" ? "Adv. Vikram Sharma" : "Rahul Sharma",
                         email:
                           targetRole === "LAWYER"
                             ? "vikram.sharma@nyayapacket.in"
-                            : "niraj.kumar@nyayapacket.in",
+                            : "rahul.sharma@nyayapacket.in",
                       })
                     }
                   >
-                    Continue As {targetRole === "LAWYER" ? "Advocate" : "Citizen"} <ArrowRight className="w-4 h-4 ml-1" />
+                    Use Demo {targetRole === "LAWYER" ? "Advocate" : "Citizen"} Account <ArrowRight className="w-4 h-4 ml-1" />
                   </Button>
                   <Button
                     variant="outline"

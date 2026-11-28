@@ -226,27 +226,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       throw new Error("No OAuth redirect URL returned from authentication provider");
     } catch (err) {
-      console.warn("Neon Google Auth request failed, activating role-based session:", err);
-      const resolvedName =
-        customName ||
-        (role === "ADMIN"
-          ? "Demo Administrator"
-          : role === "LAWYER"
-          ? "Adv. Vikram Sharma"
-          : "Niraj Kumar");
-      const resolvedEmail =
-        customEmail ||
-        (role === "ADMIN"
-          ? "admin@nyayapacket.in"
-          : role === "LAWYER"
-          ? "vikram.sharma@nyayapacket.in"
-          : "niraj.kumar@nyayapacket.in");
-
-      await loginWithCustomUser({
-        role,
-        name: resolvedName,
-        email: resolvedEmail,
-      });
+      console.warn("Neon Google Auth request failed:", err);
+      if (customEmail) {
+        await loginWithCustomUser({
+          role,
+          name: customName,
+          email: customEmail,
+        });
+      } else {
+        throw err;
+      }
     } finally {
       setIsLoading(false);
     }
