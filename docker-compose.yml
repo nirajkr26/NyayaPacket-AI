@@ -29,6 +29,10 @@ services:
   # 2. Asynchronous Background Worker (Gemini OCR, Deepgram STT, AI Synthesis, Puppeteer PDF)
   worker:
     image: nyayapacket-server:latest
+    pull_policy: build
+    build:
+      context: ./server
+      dockerfile: Dockerfile
     container_name: nyayapacket-worker
     restart: unless-stopped
     command: ["bun", "run", "src/worker.ts"]
