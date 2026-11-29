@@ -7,22 +7,40 @@ run_sudo() {
   elif command -v sudo >/dev/null 2>&1; then
     sudo "$@"
   else
-    echo "❌ Root privileges (sudo) are required to install Docker."
+    echo "❌ Root privileges (sudo) are required to install dependencies."
     exit 1
   fi
 }
 
-# 1. Install Docker Engine if not available
-if ! command -v docker >/dev/null 2>&1; then
-  echo "📦 Docker not found. Installing Docker Engine & Compose plugin..."
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL https://get.docker.com | run_sudo sh
-  elif command -v wget >/dev/null 2>&1; then
-    wget -qO- https://get.docker.com | run_sudo sh
+install_pkg() {
+  if command -v apt-get >/dev/null 2>&1; then
+    run_sudo apt-get update -y
+    run_sudo apt-get install -y "$@"
+  elif command -v dnf >/dev/null 2>&1; then
+    run_sudo dnf install -y "$@"
+  elif command -v yum >/dev/null 2>&1; then
+    run_sudo yum install -y "$@"
   else
-    echo "❌ Neither curl nor wget is installed. Please install curl first."
+    echo "❌ Unsupported package manager. Please install: $*"
     exit 1
   fi
+}
+
+# 1. Ensure essential EC2 host prerequisites are installed (curl, ca-certificates, gnupg)
+MISSING_PKGS=()
+command -v curl >/dev/null 2>&1 || MISSING_PKGS+=("curl")
+command -v gpg >/dev/null 2>&1 || MISSING_PKGS+=("gnupg")
+[ -f /etc/ssl/certs/ca-certificates.crt ] || [ -f /etc/pki/tls/certs/ca-bundle.crt ] || MISSING_PKGS+=("ca-certificates")
+
+if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+  echo "📦 Installing host prerequisites (${MISSING_PKGS[*]})..."
+  install_pkg "${MISSING_PKGS[@]}"
+fi
+
+# 2. Install Docker Engine if not available
+if ! command -v docker >/dev/null 2>&1; then
+  echo "📦 Docker not found. Installing Docker Engine & Compose plugin..."
+  curl -fsSL https://get.docker.com | run_sudo sh
 
   if command -v systemctl >/dev/null 2>&1; then
     run_sudo systemctl enable --now docker || true
@@ -33,35 +51,25 @@ if ! command -v docker >/dev/null 2>&1; then
   fi
 fi
 
-# 2. Ensure Docker daemon is running
+# 3. Ensure Docker daemon is running
 if command -v systemctl >/dev/null 2>&1 && ! run_sudo systemctl is-active --quiet docker; then
   echo "🔄 Starting Docker daemon..."
   run_sudo systemctl start docker
 fi
 
-# 3. Determine whether sudo is needed for docker socket access
+# 4. Determine whether sudo is needed for docker socket access
 DOCKER_CMD="docker"
 if ! docker info >/dev/null 2>&1; then
   DOCKER_CMD="sudo docker"
 fi
 
-# 4. Install Docker Compose v2 plugin if missing
+# 5. Install Docker Compose v2 plugin if missing
 if ! $DOCKER_CMD compose version >/dev/null 2>&1; then
   echo "📦 Docker Compose v2 plugin not found. Installing docker-compose-plugin..."
-  if command -v apt-get >/dev/null 2>&1; then
-    run_sudo apt-get update -y
-    run_sudo apt-get install -y docker-compose-plugin
-  elif command -v dnf >/dev/null 2>&1; then
-    run_sudo dnf install -y docker-compose-plugin
-  elif command -v yum >/dev/null 2>&1; then
-    run_sudo yum install -y docker-compose-plugin
-  else
-    echo "❌ Could not install docker-compose-plugin automatically. Please install Docker Compose v2."
-    exit 1
-  fi
+  install_pkg docker-compose-plugin
 fi
 
-# 5. Ensure server/.env exists
+# 6. Ensure server/.env exists
 if [ ! -f "server/.env" ]; then
   if [ -f "server/.env.example" ]; then
     cp server/.env.example server/.env
