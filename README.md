@@ -417,15 +417,18 @@ PORT=5000
 NODE_ENV="development"
 ```
 
-#### Client (`client/.env`)
-See [`client/.env.example`](file:///home/niraj/projects/NyayaPacket-AI/client/.env.example):
+#### Server (`server/.env`)
+See [`server/.env.example`](file:///home/niraj/projects/NyayaPacket-AI/server/.env.example) (all fields empty template).
+
+#### Client (`client/.env`, Optional)
+`client/.env` is optional (`VITE_API_URL` defaults to `"/api/v1"`). See [`client/.env.example`](file:///home/niraj/projects/NyayaPacket-AI/client/.env.example):
 ```bash
 VITE_API_URL="/api/v1"
 ```
 
 ### One-Click Docker Startup (Recommended)
 
-Start PostgreSQL, Redis, MinIO (with automatic bucket initialization), API server (with auto-migrations & seeded demo accounts), BullMQ worker, and Nginx-proxied React client:
+`./start.sh` automatically installs host prerequisites (`curl`, `gnupg`, `ca-certificates`), Docker Engine, and Docker Compose v2 if missing (ideal for fresh EC2 Ubuntu/Debian/Amazon Linux instances), reads Neon PostgreSQL, Upstash Redis, Neon Auth, Neon S3, Gemini, and Deepgram directly from `server/.env`, and starts the `server`, `worker`, and `client` containers:
 
 ```bash
 ./start.sh
@@ -435,9 +438,8 @@ docker compose up --build -d
 
 - **Web App**: `http://localhost:3000`
 - **API Health**: `http://localhost:5000/health`
-- **MinIO Console**: `http://localhost:9001` (`minioadmin` / `minioadminpassword`)
 
-Default seeded demo accounts (created automatically on an empty database):
+Default seeded demo accounts (created automatically when the `User` table is empty):
 - **Admin**: `admin@nyayapacket.in` (`Demo Administrator`)
 - **Citizen**: `rahul.sharma@nyayapacket.in` (`Rahul Sharma`)
 - **Advocate**: `vikram.sharma@nyayapacket.in` (`Adv. Vikram Sharma`, approved & listed)
@@ -448,7 +450,7 @@ Default seeded demo accounts (created automatically on an empty database):
 # 1. Install & prepare database (in server/)
 cd server
 bun install
-bunx prisma migrate deploy
+bunx prisma db push
 bun run prisma/seed.ts
 
 # 2. Start Backend API Server (Port 5000)
@@ -512,7 +514,7 @@ All endpoints are mounted under `/api/v1` (except root `/health` probe):
 | Domain | Base Path | Key Endpoints |
 | :--- | :--- | :--- |
 | **Health** | `/health`, `/api/v1/health` | `GET /` — API, DB, and Redis health checks |
-| **Auth** | `/api/v1/auth` | `POST /provision`, `GET /me`, `POST /demo-login` |
+| **Auth** | `/api/v1/auth` | `GET /me`, `POST /demo-login`, `POST /google-url`, `POST /google-session`, `POST /email/sign-up`, `POST /email/sign-in`, `POST /email/verify-otp`, `POST /email/send-otp`, `POST /email/reset-password` |
 | **Users & Profile** | `/api/v1/users` | `GET /me`, `PATCH /me`, `POST /me/avatar`, `DELETE /me/avatar`, `GET /:userId/avatar` |
 | **Categories** | `/api/v1/categories` | `GET /`, `GET /practice-areas` |
 | **Cases** | `/api/v1/cases` | `GET /dashboard/stats`, `GET /`, `POST /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` |

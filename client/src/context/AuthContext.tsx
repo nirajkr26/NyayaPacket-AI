@@ -32,6 +32,7 @@ export interface UserCredentials {
   barCouncilNumber?: string;
   stateBarCouncil?: string;
   enrollmentYear?: number;
+  isRegistration?: boolean;
 }
 
 interface AuthContextType {
@@ -44,6 +45,16 @@ interface AuthContextType {
   refreshUser: () => Promise<void>;
   loginWithMockRole: (role: UserRole) => Promise<void>;
   loginWithCustomUser: (creds: UserCredentials) => Promise<void>;
+  signUpWithEmail: (
+    creds: UserCredentials & { password: string }
+  ) => Promise<{ requiresVerification?: boolean; message?: string }>;
+  verifyEmailOtp: (
+    creds: UserCredentials & { otp: string }
+  ) => Promise<void>;
+  resendVerificationOtp: (email: string) => Promise<void>;
+  sendPasswordResetOtp: (email: string) => Promise<void>;
+  resetPasswordWithOtp: (creds: { email: string; otp: string; newPassword: string }) => Promise<void>;
+  signInWithEmail: (creds: { email: string; password: string; role: UserRole }) => Promise<void>;
   loginWithGoogle: (role?: UserRole, customName?: string, customEmail?: string) => Promise<void>;
 }
 
@@ -156,6 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         barCouncilNumber: creds.barCouncilNumber,
         stateBarCouncil: creds.stateBarCouncil,
         enrollmentYear: creds.enrollmentYear,
+        ...(creds.isRegistration ? { isRegistration: true } : {}),
       };
 
       const tokenRes = await api.post<{ token: string }>("/auth/demo-login", {
@@ -186,6 +198,134 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Failed custom user login:", err);
       logout();
       throw err;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signUpWithEmail = async (creds: UserCredentials & { password: string }) => {
+    setIsLoading(true);
+    try {
+      const email = creds.email?.trim().toLowerCase() || "";
+      const name = creds.name?.trim() || email.split("@")[0] || "User";
+      const callbackURL = `${window.location.origin}/auth/callback?role=${encodeURIComponent(creds.role)}`;
+
+      localStorage.setItem("nyayapacket_auth_role", creds.role);
+      if (name) localStorage.setItem("nyayapacket_auth_name", name);
+      if (email) localStorage.setItem("nyayapacket_auth_email", email);
+
+      let data: any;
+      try {
+        const res = await api.post<any>("/auth/email/sign-up", {
+          email,
+          password: creds.password,
+          name,
+          callbackURL,
+        });
+        data = res.data || {};
+      } catch (err: any) {
+        const msg = err?.message || "Email registration failed.";
+        if (/already exists/i.test(msg)) {
+          throw new Error("An account with this email already exists. Please sign in or reset your password.");
+        }
+        throw new Error(msg);
+      }
+
+      // If Verify at Sign-up is enabled in Neon Auth, Better Auth sends a verification email and returns no session token
+      if (!data?.token && data?.user && data.user.emailVerified === false) {
+        return {
+          requiresVerification: true,
+          message: `Verification code sent to ${email} via Neon Auth. Please enter the 6-digit code from your email.`,
+        };
+      }
+
+      await loginWithCustomUser({
+        ...creds,
+        email,
+        name,
+      });
+      return { requiresVerification: false };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const verifyEmailOtp = async (creds: UserCredentials & { otp: string }) => {
+    setIsLoading(true);
+    try {
+      const cleanEmail = creds.email?.trim().toLowerCase() || "";
+      const res = await api.post<any>("/auth/email/verify-otp", {
+        email: cleanEmail,
+        otp: creds.otp.trim(),
+      });
+      const data = res.data || {};
+      const authUser = data?.user || data?.data?.user;
+      await loginWithCustomUser({
+        ...creds,
+        email: authUser?.email || cleanEmail,
+        name: creds.name || authUser?.name,
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resendVerificationOtp = async (email: string) => {
+    await api.post("/auth/email/send-otp", {
+      email: email.trim().toLowerCase(),
+      type: "email-verification",
+    });
+  };
+
+  const sendPasswordResetOtp = async (email: string) => {
+    await api.post("/auth/email/send-otp", {
+      email: email.trim().toLowerCase(),
+      type: "forget-password",
+    });
+  };
+
+  const resetPasswordWithOtp = async ({
+    email,
+    otp,
+    newPassword,
+  }: {
+    email: string;
+    otp: string;
+    newPassword: string;
+  }) => {
+    await api.post("/auth/email/reset-password", {
+      email: email.trim().toLowerCase(),
+      otp: otp.trim(),
+      password: newPassword,
+    });
+  };
+
+  const signInWithEmail = async ({
+    email,
+    password,
+    role,
+  }: {
+    email: string;
+    password: string;
+    role: UserRole;
+  }) => {
+    setIsLoading(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      const callbackURL = `${window.location.origin}/auth/callback?role=${encodeURIComponent(role)}`;
+
+      const res = await api.post<any>("/auth/email/sign-in", {
+        email: cleanEmail,
+        password,
+        callbackURL,
+      });
+      const data = res.data || {};
+      const authUser = data?.user || data?.data?.user;
+      await loginWithCustomUser({
+        role,
+        email: authUser?.email || cleanEmail,
+        name: authUser?.name,
+      });
     } finally {
       setIsLoading(false);
     }
@@ -297,6 +437,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshUser,
         loginWithMockRole,
         loginWithCustomUser,
+        signUpWithEmail,
+        verifyEmailOtp,
+        resendVerificationOtp,
+        sendPasswordResetOtp,
+        resetPasswordWithOtp,
+        signInWithEmail,
         loginWithGoogle,
       }}
     >

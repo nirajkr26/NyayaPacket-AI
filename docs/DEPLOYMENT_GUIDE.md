@@ -44,28 +44,28 @@ All sensitive production secrets must be provisioned via secret managers (e.g., 
 | `DEEPGRAM_API_KEY` | Deepgram STT Key | `...` |
 | `CORS_ORIGIN` | Allowed frontend origin(s) | `*` (or `https://app.nyayapacket.in`) |
 
-### Client (`client/.env`)
+### Client (`client/.env`, Optional)
 
 | Variable | Description | Example |
 |---|---|---|
-| `VITE_API_URL` | Base API endpoint for client requests | `/api/v1` |
+| `VITE_API_URL` | Base API endpoint for client requests (defaults to `/api/v1`) | `/api/v1` |
 
 ---
 
 ## 3. One-Click Docker Compose Deployment
 
-The repository includes a complete 7-service Docker Compose stack (`postgres`, `redis`, `minio`, `minio-init`, `server`, `worker`, `client`) with automatic Prisma migrations, MinIO bucket creation, and idempotent demo account seeding:
+The repository includes a 3-service Docker Compose stack (`server`, `worker`, `client`) powered directly by `server/.env` (Neon PostgreSQL, Upstash Redis, Neon Auth, Neon S3, Gemini, and Deepgram). `./start.sh` also bootstraps `curl`, `gnupg`, `ca-certificates`, Docker Engine, and Docker Compose v2 on fresh EC2 instances:
 
 ```bash
-# One-click build & start
+# One-click bootstrap, build & start
 ./start.sh
-# or:
+# or directly:
 docker compose up --build -d
 ```
 
 On startup:
-1. `minio-init` creates the `nyayapacket-evidence` bucket.
-2. `server/docker-entrypoint.sh` runs `bunx prisma migrate deploy` and seeds 1 Admin (`admin@nyayapacket.in`), 1 Demo Citizen (`rahul.sharma@nyayapacket.in`), and 1 Approved Demo Advocate (`vikram.sharma@nyayapacket.in`) if the `User` table is empty.
+1. `server/docker-entrypoint.sh` syncs the Prisma schema (`prisma db push --skip-generate` or `prisma migrate deploy` if migrations exist), upserts the 6 case categories & practice areas (`prisma/seed.ts`), and seeds 1 Admin (`admin@nyayapacket.in`), 1 Demo Citizen (`rahul.sharma@nyayapacket.in`), and 1 Approved Demo Advocate (`vikram.sharma@nyayapacket.in`) only if the `User` table is empty.
+2. `server` ensures the configured S3 bucket exists on boot.
 3. `worker` and `client` wait until `server` passes `GET /health`.
 
 ### Health Verification
@@ -77,11 +77,11 @@ curl -f http://localhost:5000/ready
 
 ---
 
-## 4. Manual Database Migration Runbook
+## 4. Manual Database Schema Sync Runbook
 
 ```bash
 cd server
-bunx prisma migrate deploy
+bunx prisma db push
 
 # Optional: Seed CaseCategory & PracticeArea taxonomy
 bun run prisma/seed.ts

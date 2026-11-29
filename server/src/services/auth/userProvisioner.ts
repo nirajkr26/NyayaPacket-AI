@@ -57,8 +57,8 @@ export async function getOrProvisionUser(
         : null;
 
     const updates: any = {};
-    // Only backfill empty name/avatar from token; never overwrite user-edited profile fields
-    if (!existingUser.fullName && fullName) {
+    // Only backfill empty name/avatar from token on normal login; update name if explicitly re-registering
+    if ((!existingUser.fullName || payload.metadata?.isRegistration) && fullName) {
       updates.fullName = fullName;
     }
     if (!existingUser.profileImage && profileImage) {

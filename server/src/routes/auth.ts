@@ -211,3 +211,98 @@ authRouter.post("/google-session", async (req: Request, res: Response, next: Nex
     next(err);
   }
 });
+
+async function proxyNeonAuthEmail(req: Request, path: string, body: Record<string, unknown>) {
+  if (!process.env.AUTH_URL) {
+    return { ok: false, status: 503, data: { message: "AUTH_URL is not configured on server" } };
+  }
+  const authBase = process.env.AUTH_URL.replace(/\/+$/, "");
+  const origin =
+    (typeof req.headers.origin === "string" && req.headers.origin) ||
+    `${req.protocol}://${req.get("host") || "localhost:3000"}`;
+
+  const response = await fetch(`${authBase}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: origin,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data: any = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
+}
+
+authRouter.post("/email/sign-up", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email, password, name, callbackURL } = req.body || {};
+    const result = await proxyNeonAuthEmail(req, "/sign-up/email", { email, password, name, callbackURL });
+    if (!result.ok) {
+      const msg = result.data?.message || result.data?.error?.message || "Email registration failed.";
+      return sendError(res, result.data?.code || "AUTH_ERROR", msg, result.status);
+    }
+    return sendSuccess(res, result.data, "Registration processed");
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/email/sign-in", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email, password, callbackURL } = req.body || {};
+    const result = await proxyNeonAuthEmail(req, "/sign-in/email", { email, password, callbackURL });
+    if (!result.ok) {
+      const msg = result.data?.message || result.data?.error?.message || "Invalid email or password.";
+      return sendError(res, result.data?.code || "UNAUTHORIZED", msg, result.status);
+    }
+    return sendSuccess(res, result.data, "Signed in with Neon Auth");
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/email/verify-otp", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email, otp } = req.body || {};
+    const result = await proxyNeonAuthEmail(req, "/email-otp/verify-email", { email, otp });
+    if (!result.ok) {
+      const msg = result.data?.message || result.data?.error?.message || "Invalid or expired verification code.";
+      return sendError(res, result.data?.code || "VALIDATION_ERROR", msg, result.status);
+    }
+    return sendSuccess(res, result.data, "Email verified");
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/email/send-otp", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email, type } = req.body || {};
+    const result = await proxyNeonAuthEmail(req, "/email-otp/send-verification-otp", {
+      email,
+      type: type || "email-verification",
+    });
+    if (!result.ok) {
+      const msg = result.data?.message || result.data?.error?.message || "Failed to send verification code.";
+      return sendError(res, result.data?.code || "AUTH_ERROR", msg, result.status);
+    }
+    return sendSuccess(res, result.data, "Verification code sent");
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post("/email/reset-password", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email, otp, password } = req.body || {};
+    const result = await proxyNeonAuthEmail(req, "/email-otp/reset-password", { email, otp, password });
+    if (!result.ok) {
+      const msg = result.data?.message || result.data?.error?.message || "Invalid or expired reset code.";
+      return sendError(res, result.data?.code || "VALIDATION_ERROR", msg, result.status);
+    }
+    return sendSuccess(res, result.data, "Password reset successfully");
+  } catch (err) {
+    next(err);
+  }
+});

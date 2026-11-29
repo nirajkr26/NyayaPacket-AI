@@ -10,6 +10,8 @@ import {
   Lock,
   FileCheck2,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth, type UserRole } from "../../context/AuthContext";
 import { Input } from "../../components/ui/Input";
@@ -40,7 +42,18 @@ function GoogleIcon({ className = "w-4 h-4" }: { className?: string }) {
 }
 
 export function LoginPage() {
-  const { loginWithMockRole, loginWithCustomUser, loginWithGoogle, isAuthenticated, user, isLoading } = useAuth();
+  const {
+    loginWithMockRole,
+    signInWithEmail,
+    verifyEmailOtp,
+    resendVerificationOtp,
+    sendPasswordResetOtp,
+    resetPasswordWithOtp,
+    loginWithGoogle,
+    isAuthenticated,
+    user,
+    isLoading,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -51,6 +64,14 @@ export function LoginPage() {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isEmailLoading, setIsEmailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [showResetMode, setShowResetMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [resetOtp, setResetOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   React.useEffect(() => {
     if (isAuthenticated && user) {
@@ -99,13 +120,104 @@ export function LoginPage() {
       return;
     }
     setIsEmailLoading(true);
+    setInfoMsg(null);
     try {
-      await loginWithCustomUser({
+      await signInWithEmail({
         role: selectedRole,
         email: email.trim().toLowerCase(),
+        password,
       });
     } catch (err: any) {
-      setError(err?.message || "Failed to sign in with provided credentials");
+      const msg = err?.message || "Failed to sign in with provided credentials";
+      setError(msg);
+      if (/verif/i.test(msg)) {
+        setNeedsVerification(true);
+      }
+    } finally {
+      setIsEmailLoading(false);
+    }
+  };
+
+  const handleVerifyLoginOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMsg(null);
+    const cleanOtp = otpCode.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setError("Please enter the 6-digit verification code.");
+      return;
+    }
+    setIsEmailLoading(true);
+    try {
+      await verifyEmailOtp({
+        role: selectedRole,
+        email: email.trim().toLowerCase(),
+        otp: cleanOtp,
+      });
+    } catch (err: any) {
+      setError(err?.message || "Invalid or expired verification code.");
+    } finally {
+      setIsEmailLoading(false);
+    }
+  };
+
+  const handleSendLoginOtp = async () => {
+    setError(null);
+    setInfoMsg(null);
+    try {
+      await resendVerificationOtp(email.trim().toLowerCase());
+      setInfoMsg(`Verification code sent to ${email.trim().toLowerCase()}.`);
+    } catch (err: any) {
+      setError(err?.message || "Failed to send verification code.");
+    }
+  };
+
+  const handleSendResetCode = async () => {
+    setError(null);
+    setInfoMsg(null);
+    if (!email.trim()) {
+      setError("Please enter your email address first.");
+      return;
+    }
+    setIsEmailLoading(true);
+    try {
+      await sendPasswordResetOtp(email.trim().toLowerCase());
+      setResetSent(true);
+      setInfoMsg(`Password reset code sent to ${email.trim().toLowerCase()}.`);
+    } catch (err: any) {
+      setError(err?.message || "Failed to send password reset code.");
+    } finally {
+      setIsEmailLoading(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfoMsg(null);
+    if (resetOtp.replace(/\D/g, "").length !== 6) {
+      setError("Please enter the 6-digit reset code.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+    setIsEmailLoading(true);
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      await resetPasswordWithOtp({
+        email: cleanEmail,
+        otp: resetOtp.replace(/\D/g, ""),
+        newPassword,
+      });
+      await signInWithEmail({
+        role: selectedRole,
+        email: cleanEmail,
+        password: newPassword,
+      });
+    } catch (err: any) {
+      setError(err?.message || "Failed to reset password.");
     } finally {
       setIsEmailLoading(false);
     }
@@ -224,22 +336,123 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <Input
-              label="Password"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <Button
-              type="submit"
-              className="w-full h-11 font-bold"
-              isLoading={isEmailLoading || isLoading}
-            >
-              Sign In <ArrowRight className="w-4 h-4" />
-            </Button>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground">Password</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResetMode((v) => !v);
+                    setError(null);
+                    setInfoMsg(null);
+                  }}
+                  className="text-[11px] font-semibold text-primary hover:underline"
+                >
+                  {showResetMode ? "Back to Sign In" : "Forgot password?"}
+                </button>
+              </div>
+              {!showResetMode && (
+                <Input
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  rightElement={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="text-muted-foreground hover:text-foreground p-1"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  }
+                  required
+                />
+              )}
+            </div>
+            {!showResetMode && (
+              <Button
+                type="submit"
+                className="w-full h-11 font-bold"
+                isLoading={isEmailLoading || isLoading}
+              >
+                Sign In <ArrowRight className="w-4 h-4" />
+              </Button>
+            )}
           </form>
+
+          {showResetMode && (
+            <form onSubmit={handleResetPasswordSubmit} className="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-foreground">Reset Password via Email Code</p>
+                <button
+                  type="button"
+                  onClick={handleSendResetCode}
+                  disabled={isEmailLoading}
+                  className="text-[11px] font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  {resetSent ? "Resend Code" : "Send Reset Code"}
+                </button>
+              </div>
+              {infoMsg && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{infoMsg}</p>}
+              {resetSent && (
+                <>
+                  <Input
+                    label="6-Digit Reset Code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="123456"
+                    className="font-mono text-center tracking-widest"
+                    value={resetOtp}
+                    onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    required
+                  />
+                  <Input
+                    label="New Password (min 8 chars)"
+                    type="password"
+                    placeholder="••••••••"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" size="sm" className="w-full font-bold" isLoading={isEmailLoading}>
+                    Reset Password &amp; Sign In
+                  </Button>
+                </>
+              )}
+            </form>
+          )}
+
+          {needsVerification && (
+            <form onSubmit={handleVerifyLoginOtp} className="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-foreground">Verify Email Code</p>
+                <button
+                  type="button"
+                  onClick={handleSendLoginOtp}
+                  className="text-[11px] font-semibold text-primary hover:underline"
+                >
+                  Send / Resend Code
+                </button>
+              </div>
+              {infoMsg && <p className="text-[11px] text-emerald-600 dark:text-emerald-400">{infoMsg}</p>}
+              <div className="flex gap-2">
+                <Input
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="6-digit code"
+                  className="font-mono text-center tracking-widest"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                />
+                <Button type="submit" size="sm" isLoading={isEmailLoading} className="shrink-0">
+                  Verify
+                </Button>
+              </div>
+            </form>
+          )}
 
           {/* Instant Demo Access Bar */}
           <div className="pt-4 border-t border-border space-y-2.5">

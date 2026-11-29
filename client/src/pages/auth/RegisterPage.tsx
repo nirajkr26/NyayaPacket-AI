@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth, type UserRole } from "../../context/AuthContext";
 import { Input } from "../../components/ui/Input";
@@ -51,7 +53,7 @@ const STATE_BAR_COUNCILS = [
 ];
 
 export function RegisterPage() {
-  const { loginWithCustomUser, loginWithGoogle, isAuthenticated, user, isLoading } = useAuth();
+  const { signUpWithEmail, verifyEmailOtp, resendVerificationOtp, loginWithGoogle, isAuthenticated, user, isLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -66,6 +68,11 @@ export function RegisterPage() {
   const [enrollmentYear, setEnrollmentYear] = useState(new Date().getFullYear().toString());
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("role") === "LAWYER") {
@@ -96,9 +103,15 @@ export function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMsg(null);
 
     if (!fullName.trim() || !email.trim() || !password.trim()) {
       setError("Please fill out all required fields.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
       return;
     }
 
@@ -120,17 +133,63 @@ export function RegisterPage() {
     }
 
     try {
-      await loginWithCustomUser({
+      const result = await signUpWithEmail({
         role: selectedRole,
         name: formattedName,
         email: email.trim().toLowerCase(),
+        password,
         phone: phone.length === 10 ? `+91 ${phone}` : undefined,
         barCouncilNumber: barCouncilNumber.trim() || undefined,
         stateBarCouncil: selectedRole === "LAWYER" ? stateBarCouncil : undefined,
         enrollmentYear: selectedRole === "LAWYER" ? parseInt(enrollmentYear, 10) : undefined,
+        isRegistration: true,
       });
+      if (result?.requiresVerification) {
+        setPendingVerificationEmail(email.trim().toLowerCase());
+        setSuccessMsg(result.message || "Verification code sent. Please enter the 6-digit code from your email.");
+      }
     } catch (err: any) {
       setError(err?.message || "Registration failed. Please try again.");
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingVerificationEmail) return;
+    setError(null);
+    const cleanOtp = otpCode.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setError("Please enter the 6-digit verification code sent to your email.");
+      return;
+    }
+    try {
+      await verifyEmailOtp({
+        role: selectedRole,
+        name: formatPersonName(fullName),
+        email: pendingVerificationEmail,
+        otp: cleanOtp,
+        phone: phone.length === 10 ? `+91 ${phone}` : undefined,
+        barCouncilNumber: barCouncilNumber.trim() || undefined,
+        stateBarCouncil: selectedRole === "LAWYER" ? stateBarCouncil : undefined,
+        enrollmentYear: selectedRole === "LAWYER" ? parseInt(enrollmentYear, 10) : undefined,
+        isRegistration: true,
+      });
+    } catch (err: any) {
+      setError(err?.message || "Invalid or expired verification code.");
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!pendingVerificationEmail) return;
+    setError(null);
+    setResendingOtp(true);
+    try {
+      await resendVerificationOtp(pendingVerificationEmail);
+      setSuccessMsg(`A new 6-digit verification code has been sent to ${pendingVerificationEmail}.`);
+    } catch (err: any) {
+      setError(err?.message || "Failed to resend verification code.");
+    } finally {
+      setResendingOtp(false);
     }
   };
 
@@ -192,16 +251,69 @@ export function RegisterPage() {
             </div>
           )}
 
-          <Tabs value={selectedRole} onValueChange={(v) => setSelectedRole(v as UserRole)}>
-            <TabsList className="grid grid-cols-2 w-full">
-              <TabsTrigger value="CITIZEN" className="text-xs gap-1.5">
-                <User className="w-3.5 h-3.5" /> Citizen
-              </TabsTrigger>
-              <TabsTrigger value="LAWYER" className="text-xs gap-1.5">
-                <Briefcase className="w-3.5 h-3.5" /> Practicing Advocate
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          {successMsg && (
+            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {pendingVerificationEmail ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4 p-5 rounded-xl border border-border bg-card">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-foreground">Enter 6-digit verification code</h2>
+                <p className="text-xs text-muted-foreground">
+                  We sent a verification code to <span className="font-semibold text-foreground">{pendingVerificationEmail}</span>.
+                </p>
+              </div>
+              <Input
+                label="Verification Code *"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="869412"
+                className="font-mono text-center text-lg tracking-[0.35em]"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                required
+              />
+              <Button type="submit" className="w-full h-11 font-bold" isLoading={isLoading}>
+                Verify &amp; Continue <ArrowRight className="w-4 h-4" />
+              </Button>
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resendingOtp}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  {resendingOtp ? "Sending..." : "Resend code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingVerificationEmail(null);
+                    setOtpCode("");
+                    setSuccessMsg(null);
+                    setError(null);
+                  }}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  Change email
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <Tabs value={selectedRole} onValueChange={(v) => setSelectedRole(v as UserRole)}>
+                <TabsList className="grid grid-cols-2 w-full">
+                  <TabsTrigger value="CITIZEN" className="text-xs gap-1.5">
+                    <User className="w-3.5 h-3.5" /> Citizen
+                  </TabsTrigger>
+                  <TabsTrigger value="LAWYER" className="text-xs gap-1.5">
+                    <Briefcase className="w-3.5 h-3.5" /> Practicing Advocate
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
 
           <Button
             type="button"
@@ -258,10 +370,21 @@ export function RegisterPage() {
 
             <Input
               label="Password *"
-              type="password"
-              placeholder="Minimum 6 characters"
+              type={showPassword ? "text" : "password"}
+              placeholder="Minimum 8 characters"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="text-muted-foreground hover:text-foreground p-1"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              }
               required
             />
 
@@ -306,6 +429,8 @@ export function RegisterPage() {
               Create Account <ArrowRight className="w-4 h-4" />
             </Button>
           </form>
+            </>
+          )}
 
           <p className="text-xs text-center text-muted-foreground">
             Already registered?{" "}
