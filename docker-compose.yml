@@ -1,7 +1,7 @@
 services:
   # 1. Backend Express API Server
   # Reads Neon PostgreSQL, Upstash Redis, Neon Auth (AUTH_URL/JWKS_URL),
-  # Neon S3 (AWS_* / S3_BUCKET_NAME), Gemini, and Deepgram directly from ./server/.env
+  # Neon S3 (AWS_* / S3_BUCKET_NAME), Gemini (GEMINI_API_KEYS / GEMINI_API_KEY_*), and Deepgram from ./server/.env
   server:
     image: nyayapacket-server:latest
     build:

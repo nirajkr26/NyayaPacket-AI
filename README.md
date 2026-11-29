@@ -407,8 +407,9 @@ AWS_SECRET_ACCESS_KEY="your_secret_key"
 AWS_REGION="ap-southeast-1"
 S3_BUCKET_NAME="nyayapacket-ai"
 
-# AI & Speech-to-Text
+# AI & Speech-to-Text (supports round-robin multiple keys via GEMINI_API_KEYS or GEMINI_API_KEY_1/2/...)
 GEMINI_API_KEY="your_gemini_api_key"
+GEMINI_API_KEYS="key1,key2,key3"
 GEMINI_MODEL="gemini-3.5-flash-lite"
 DEEPGRAM_API_KEY="your_deepgram_api_key"
 

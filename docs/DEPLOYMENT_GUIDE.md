@@ -39,7 +39,8 @@ All sensitive production secrets must be provisioned via secret managers (e.g., 
 | `S3_BUCKET_NAME` | Private S3 Bucket for Evidence & Dossiers | `nyayapacket-evidence` |
 | `AWS_ACCESS_KEY_ID` | S3 / MinIO access key | `minioadmin` |
 | `AWS_SECRET_ACCESS_KEY` | S3 / MinIO secret key | `minioadminpassword` |
-| `GEMINI_API_KEY` | Google Gemini Vision & LLM Key | `AIzaSy...` |
+| `GEMINI_API_KEY` | Google Gemini Vision & LLM Key (single or comma-separated) | `AIzaSy...` |
+| `GEMINI_API_KEYS` | Comma-separated Gemini keys for round-robin rotation & 429/403 failover | `AIzaKey1,AIzaKey2,AIzaKey3` |
 | `GEMINI_MODEL` | Gemini model identifier | `gemini-3.5-flash-lite` |
 | `DEEPGRAM_API_KEY` | Deepgram STT Key | `...` |
 | `CORS_ORIGIN` | Allowed frontend origin(s) | `*` (or `https://app.nyayapacket.in`) |
