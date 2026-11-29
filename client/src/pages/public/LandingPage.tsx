@@ -52,19 +52,19 @@ export function LandingPage() {
     },
     {
       title: "Cyber Fraud & Digital Theft",
-      slug: "cyber",
+      slug: "cyber-fraud-disputes",
       desc: "UPI phishing, unauthorized bank debits, credit card skimming, and identity theft reports.",
       tag: "Cyber Cell",
     },
     {
       title: "Family & Maintenance",
-      slug: "family",
+      slug: "family-matrimonial-disputes",
       desc: "Maintenance claims, domestic protection, mutual settlement chronology, and custody records.",
       tag: "Family Court",
     },
     {
       title: "Commercial Debt Recovery",
-      slug: "civil",
+      slug: "financial-cheque-bounce",
       desc: "Dishonoured cheques (NI Act Sec 138), unpaid vendor invoices, and Order 37 summary suits.",
       tag: "Civil Court",
     },

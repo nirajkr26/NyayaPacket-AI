@@ -53,6 +53,54 @@ export const CATEGORY_PROMPT_FLOWS: Record<string, CategoryPromptFlow> = {
       "The seller refused to honor the manufacturer's warranty.",
     ],
   },
+  "cyber-fraud-disputes": {
+    initialGreeting:
+      "Hello. I am here to help you document your cyber fraud or digital scam incident for Cyber Cell and bank dispute action. Could you tell me what kind of unauthorized transaction or online scam occurred, the total amount lost, and the date and time it happened?",
+    keyQuestions: [
+      "How did the incident happen (e.g., UPI collect request, phishing link, OTP sharing, fake customer care, or card skimming)?",
+      "What are the exact UPI transaction IDs, UTR numbers, bank account details, and bank/wallet names involved?",
+      "Have you reported the fraud to your bank, on the 1930 helpline, or on cybercrime.gov.in? If so, what is your acknowledgement/complaint number?",
+      "Did your bank freeze or lien-mark any account, and have they responded to your dispute?",
+      "Do you have screenshots of chats, SMS alerts, call logs, or bank statements showing the unauthorized debits?",
+    ],
+    suggestedResponses: [
+      "I reported the unauthorized UPI debit on 1930 and have the cybercrime acknowledgement number.",
+      "I have screenshots of the fraudulent messages and bank SMS alerts.",
+      "My bank has not reversed the disputed transaction yet.",
+    ],
+  },
+  "financial-cheque-bounce": {
+    initialGreeting:
+      "Hello. I will help you organize the facts of your financial recovery or Section 138 NI Act cheque dishonour matter. To begin, what is the total amount owed, what was the underlying transaction (loan, invoice, or deposit), and when was the cheque or payment due?",
+    keyQuestions: [
+      "What is the cheque number, cheque date, drawer's name, and bank/branch name?",
+      "When was the cheque presented, and what reason is stated on the bank Cheque Return Memo (e.g., 'Funds Insufficient', 'Stop Payment')?",
+      "Have you sent a formal statutory legal demand notice within 30 days of receiving the return memo?",
+      "Do you have a signed loan agreement, promissory note, invoices, or WhatsApp/email acknowledgements of the debt?",
+      "Has the drawer made any partial repayment or promised a revised payment date?",
+    ],
+    suggestedResponses: [
+      "I have the original dishonoured cheque and the bank's Cheque Return Memo.",
+      "The cheque bounced due to insufficient funds and no payment was made within 15 days.",
+      "I have written promissory/WhatsApp acknowledgements of the loan.",
+    ],
+  },
+  "family-matrimonial-disputes": {
+    initialGreeting:
+      "Hello. I am here to help you calmly organize the timeline and supporting records for your family or matrimonial matter. Whether this relates to maintenance under BNSS Section 144, mutual settlement, custody, or protection, could you share when the marriage/relationship began and what primary relief you are seeking?",
+    keyQuestions: [
+      "What are the key dates (date of marriage, separation date, and any prior mediation or police/counselling dates)?",
+      "Are there dependent children, and what are their ages and current living/schooling arrangements?",
+      "Are you seeking monthly maintenance/alimony, return of streedhan/personal belongings, or custody/visitation orders?",
+      "What income, employment, or expense records do you have for yourself and the other party?",
+      "Have any prior complaints, legal notices, or court petitions been filed by either side?",
+    ],
+    suggestedResponses: [
+      "I have our marriage certificate, expense receipts, and written mediation messages.",
+      "I am seeking monthly maintenance and educational support for our child.",
+      "We are documenting facts for a mutual consent settlement.",
+    ],
+  },
 };
 
 export function getPromptFlowForCategory(categorySlug: string): CategoryPromptFlow {
