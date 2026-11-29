@@ -2,15 +2,14 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
 import type { ILLMProvider } from "./aiProvider.js";
+import { geminiKeyPool } from "./geminiKeyPool.js";
 
 export class GeminiProvider implements ILLMProvider {
   name = "google-gemini";
   public model: string;
-  private apiKey: string;
 
   constructor() {
     this.model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    this.apiKey = env.GEMINI_API_KEY || "";
   }
 
   async generateStructured<T>(
@@ -18,14 +17,13 @@ export class GeminiProvider implements ILLMProvider {
     schema: z.ZodType<T>,
     systemInstruction?: string
   ): Promise<T> {
-    // In test environment or if key is missing/mock, return deterministic, schema-compliant fallback
-    if (env.NODE_ENV === "test" || !this.apiKey || this.apiKey.startsWith("mock")) {
+    // In test environment or if no live keys are configured, return deterministic, schema-compliant fallback
+    if (env.NODE_ENV === "test" || !geminiKeyPool.hasKeys()) {
       logger.debug({ model: this.model }, "Using deterministic structured mock in test environment");
       return this.generateMockStructured(schema, prompt);
     }
 
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
       const payload: any = {
         contents: [
           {
@@ -44,15 +42,11 @@ export class GeminiProvider implements ILLMProvider {
         };
       }
 
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const response = await geminiKeyPool.generateContent(this.model, payload);
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        logger.warn({ status: response.status, errorText }, "Gemini API error, using safe fallback");
+      if (!response || !response.ok) {
+        const errorText = response ? await response.text() : "No response from Gemini key pool";
+        logger.warn({ status: response?.status, errorText }, "Gemini API error across key pool, using safe fallback");
         return this.generateMockStructured(schema, prompt);
       }
 
@@ -72,12 +66,11 @@ export class GeminiProvider implements ILLMProvider {
   }
 
   async generateText(prompt: string, systemInstruction?: string): Promise<string> {
-    if (env.NODE_ENV === "test" || !this.apiKey || this.apiKey.startsWith("mock")) {
+    if (env.NODE_ENV === "test" || !geminiKeyPool.hasKeys()) {
       return "Deterministic AI response generated for test environment.";
     }
 
     try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
       const payload: any = {
         contents: [
           {
@@ -95,13 +88,9 @@ export class GeminiProvider implements ILLMProvider {
         };
       }
 
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const response = await geminiKeyPool.generateContent(this.model, payload);
 
-      if (!response.ok) {
+      if (!response || !response.ok) {
         return "Legal AI analysis generated based on available case documentation.";
       }
 

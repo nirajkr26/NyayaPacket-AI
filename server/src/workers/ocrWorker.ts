@@ -4,6 +4,7 @@ import { logger } from "../utils/logger.js";
 import { env } from "../config/env.js";
 import { getObjectBuffer } from "../services/storage/s3Client.js";
 import { caseEvents } from "../services/events/caseEvents.js";
+import { geminiKeyPool } from "../services/ai/geminiKeyPool.js";
 
 export async function processDocumentOcr(evidenceId: string, storageKey: string) {
   logger.info({ evidenceId, storageKey }, "Starting Multimodal Vision OCR extraction");
@@ -17,8 +18,8 @@ export async function processDocumentOcr(evidenceId: string, storageKey: string)
 
     let extractedText = "";
 
-    // 2. Call Gemini Vision API if key is present
-    if (env.GEMINI_API_KEY && !env.GEMINI_API_KEY.startsWith("mock")) {
+    // 2. Call Gemini Vision API via round-robin key pool if keys are present
+    if (geminiKeyPool.hasKeys()) {
       try {
         const fileData = await getObjectBuffer(storageKey);
         const parts: any[] = [
@@ -37,18 +38,11 @@ export async function processDocumentOcr(evidenceId: string, storageKey: string)
         }
 
         const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts }],
-            }),
-          }
-        );
+        const response = await geminiKeyPool.generateContent(model, {
+          contents: [{ parts }],
+        });
 
-        if (response.ok) {
+        if (response && response.ok) {
           const json: any = await response.json();
           extractedText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
         }
