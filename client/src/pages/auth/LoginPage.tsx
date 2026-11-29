@@ -75,8 +75,15 @@ export function LoginPage() {
 
   React.useEffect(() => {
     if (isAuthenticated && user) {
-      const from = (location.state as any)?.from?.pathname;
-      if (from) {
+      const from = (location.state as any)?.from?.pathname as string | undefined;
+      const isRoleAllowedFrom =
+        !!from &&
+        from !== "/unauthorized" &&
+        ((user.role === "ADMIN" && from.startsWith("/admin")) ||
+          (user.role === "LAWYER" && from.startsWith("/lawyer")) ||
+          (user.role === "CITIZEN" && !from.startsWith("/admin") && !from.startsWith("/lawyer")));
+
+      if (isRoleAllowedFrom) {
         navigate(from, { replace: true });
       } else if (user.role === "ADMIN") {
         navigate("/admin/dashboard", { replace: true });
