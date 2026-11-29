@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Scale, AlertCircle, ArrowRight } from "lucide-react";
 import { useAuth, type UserRole } from "../../context/AuthContext";
@@ -12,12 +12,15 @@ export function AuthCallbackPage() {
   const { loginWithCustomUser, refreshUser, user } = useAuth();
   const [statusText, setStatusText] = useState("Securing session with Neon PostgreSQL...");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const processedRef = useRef(false);
 
   const rawRole = searchParams.get("role") || localStorage.getItem("nyayapacket_auth_role");
   const targetRole: UserRole =
     rawRole === "LAWYER" ? "LAWYER" : rawRole === "ADMIN" ? "ADMIN" : "CITIZEN";
 
   useEffect(() => {
+    if (processedRef.current) return;
+    processedRef.current = true;
     let isSubscribed = true;
 
     async function handleOAuthCallback() {

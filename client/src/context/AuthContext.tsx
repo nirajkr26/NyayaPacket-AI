@@ -96,8 +96,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(res.data);
         localStorage.setItem("nyayapacket_user", JSON.stringify(res.data));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn("Failed to refresh user profile:", err);
+      if (err?.response?.status === 401 || err?.code === "UNAUTHORIZED") {
+        localStorage.removeItem("nyayapacket_token");
+        localStorage.removeItem("nyayapacket_user");
+        setToken(null);
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -144,32 +150,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const emailHash = btoa(email).replace(/[^a-zA-Z0-9]/g, "").slice(0, 16);
-      const sub = `np_${role.toLowerCase()}_${emailHash || ts}`;
+      const metadata = {
+        role,
+        phone: creds.phone,
+        barCouncilNumber: creds.barCouncilNumber,
+        stateBarCouncil: creds.stateBarCouncil,
+        enrollmentYear: creds.enrollmentYear,
+      };
 
-      const header = toBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-      const payload = toBase64Url(
-        JSON.stringify({
-          sub,
-          email,
-          name,
-          role,
-          metadata: {
-            role,
-            phone: creds.phone,
-            barCouncilNumber: creds.barCouncilNumber,
-            stateBarCouncil: creds.stateBarCouncil,
-            enrollmentYear: creds.enrollmentYear,
-          },
-          exp: Math.floor(Date.now() / 1000) + 86400 * 7,
-        })
-      );
-      const demoToken = `${header}.${payload}.mock_signature`;
+      const tokenRes = await api.post<{ token: string }>("/auth/demo-login", {
+        role,
+        email,
+        name,
+        metadata,
+      });
 
-      localStorage.setItem("nyayapacket_token", demoToken);
+      const signedToken = tokenRes.data?.token;
+      if (!signedToken) {
+        throw new Error("Failed to obtain signed session token");
+      }
+
+      localStorage.setItem("nyayapacket_token", signedToken);
       localStorage.setItem("nyayapacket_auth_role", role);
       if (name) localStorage.setItem("nyayapacket_user_name", name);
-      setToken(demoToken);
+      setToken(signedToken);
 
       // Call /api/v1/auth/me to provision user in Neon PostgreSQL with their designated role & name
       const res = await api.get<User>("/auth/me");
@@ -181,6 +185,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err: any) {
       console.error("Failed custom user login:", err);
       logout();
+      throw err;
     } finally {
       setIsLoading(false);
     }

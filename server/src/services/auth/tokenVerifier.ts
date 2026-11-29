@@ -1,8 +1,19 @@
+import crypto from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, decodeProtectedHeader } from "jose";
 import type { JWTPayload } from "jose";
 import { env } from "../../config/env.js";
 import { logger } from "../../utils/logger.js";
 import { UnauthorizedError } from "../../utils/errors.js";
+
+export function getJwtSigningSecret(): string {
+  return (
+    env.JWT_SECRET ||
+    crypto
+      .createHash("sha256")
+      .update(env.AUTH_URL || env.DATABASE_URL)
+      .digest("hex")
+  );
+}
 
 let remoteJWKS: ReturnType<typeof createRemoteJWKSet> | null = null;
 
@@ -78,11 +89,12 @@ export async function verifyNeonJwt(token: string): Promise<VerifiedAuthPayload>
 
   const alg = header.alg;
 
-  // 3. HMAC Verification if JWT_SECRET is configured or dev token
+  // 3. HMAC Verification
   if (alg === "HS256" || alg === "HS384" || alg === "HS512") {
-    if (env.JWT_SECRET) {
+    const signingSecret = getJwtSigningSecret();
+    if (signingSecret) {
       try {
-        const secret = new TextEncoder().encode(env.JWT_SECRET);
+        const secret = new TextEncoder().encode(signingSecret);
         const { payload } = await jwtVerify(token, secret);
         if (!payload.sub) {
           throw new UnauthorizedError("Token missing subject claim ('sub')");

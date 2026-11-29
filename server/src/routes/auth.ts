@@ -1,7 +1,9 @@
 import { Router } from "express";
 import type { Request, Response, NextFunction } from "express";
+import { SignJWT } from "jose";
 import { authenticate } from "../middleware/authenticate.js";
-import { sendSuccess } from "../utils/response.js";
+import { sendSuccess, sendError } from "../utils/response.js";
+import { getJwtSigningSecret } from "../services/auth/tokenVerifier.js";
 
 export const authRouter = Router();
 
@@ -38,6 +40,43 @@ function getRolePermissions(role: string): string[] {
       return [];
   }
 }
+
+/**
+ * POST /api/v1/auth/demo-login
+ * Issues a cryptographically signed HS256 session JWT for email/sandbox/verified-OAuth login
+ */
+authRouter.post("/demo-login", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const rawRole = typeof req.body?.role === "string" ? req.body.role.toUpperCase() : "CITIZEN";
+    const role = rawRole === "LAWYER" || rawRole === "ADMIN" ? rawRole : "CITIZEN";
+
+    if (!email) {
+      return sendError(res, "VALIDATION_ERROR", "Email is required", 400);
+    }
+
+    const emailHash = Buffer.from(email).toString("base64").replace(/[^a-zA-Z0-9]/g, "").slice(0, 16);
+    const sub = `np_${role.toLowerCase()}_${emailHash || Date.now().toString().slice(-4)}`;
+    const secret = new TextEncoder().encode(getJwtSigningSecret());
+
+    const token = await new SignJWT({
+      sub,
+      email,
+      name: name || email.split("@")[0] || "User",
+      role,
+      metadata: req.body?.metadata && typeof req.body.metadata === "object" ? req.body.metadata : { role },
+    })
+      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+      .setIssuedAt()
+      .setExpirationTime("7d")
+      .sign(secret);
+
+    return sendSuccess(res, { token }, "Session token issued");
+  } catch (err) {
+    next(err);
+  }
+});
 
 /**
  * GET /api/v1/auth/me
