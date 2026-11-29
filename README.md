@@ -436,7 +436,7 @@ VITE_API_URL="/api/v1"
 docker compose up --build -d
 ```
 
-- **Web App**: `http://localhost:3000`
+- **Web App**: `http://localhost:8000`
 - **API Health**: `http://localhost:5000/health`
 
 Default seeded demo accounts (created automatically when the `User` table is empty):
@@ -459,7 +459,7 @@ bun run dev
 # 3. Start BullMQ Background Worker (separate terminal in server/)
 bun run src/worker.ts
 
-# 4. Start Frontend Client (Port 3000, separate terminal in client/)
+# 4. Start Frontend Client (Port 8000, separate terminal in client/)
 cd ../client
 bun install
 bun run dev

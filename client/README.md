@@ -15,7 +15,7 @@ React 19 + TypeScript + Vite + Tailwind CSS v4 frontend for **NyayaPacket AI**.
 
 ```bash
 bun install
-bun run dev       # Start Vite dev server on http://localhost:3000 (proxies /api -> localhost:5000)
+bun run dev       # Start Vite dev server on http://localhost:8000 (proxies /api -> localhost:5000)
 bun run build     # TypeScript check (tsc -b) + production Vite bundle
 bun run lint      # ESLint check
 bun run preview   # Preview production build

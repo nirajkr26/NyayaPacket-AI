@@ -127,7 +127,7 @@ authRouter.post("/google-url", async (req: Request, res: Response, next: NextFun
     const role = (req.body?.role as string) || "CITIZEN";
     const name = (req.body?.name as string) || "";
     const email = (req.body?.email as string) || "";
-    let callbackURL = (req.body?.callbackURL as string) || "http://localhost:3000/auth/callback";
+    let callbackURL = (req.body?.callbackURL as string) || "http://localhost:8000/auth/callback";
 
     // Ensure role and any provided identity are preserved in callbackURL
     if (!callbackURL.includes("role=")) {
@@ -219,7 +219,7 @@ async function proxyNeonAuthEmail(req: Request, path: string, body: Record<strin
   const authBase = process.env.AUTH_URL.replace(/\/+$/, "");
   const origin =
     (typeof req.headers.origin === "string" && req.headers.origin) ||
-    `${req.protocol}://${req.get("host") || "localhost:3000"}`;
+    `${req.protocol}://${req.get("host") || "localhost:8000"}`;
 
   const response = await fetch(`${authBase}${path}`, {
     method: "POST",

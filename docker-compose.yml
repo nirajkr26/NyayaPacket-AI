@@ -57,4 +57,4 @@ services:
       server:
         condition: service_healthy
     ports:
-      - "3000:80"
+      - "8000:80"

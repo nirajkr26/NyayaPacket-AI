@@ -87,7 +87,7 @@ $DOCKER_CMD compose up --build -d
 
 echo ""
 echo "✅ NyayaPacket AI is starting up!"
-echo "   • Web App (Client):   http://localhost:3000"
+echo "   • Web App (Client):   http://localhost:8000"
 echo "   • API Health:         http://localhost:5000/health"
 echo ""
 echo "📋 To stream logs:   $DOCKER_CMD compose logs -f"
