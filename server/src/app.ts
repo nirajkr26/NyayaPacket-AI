@@ -35,6 +35,7 @@ import { sendError } from "./utils/response.js";
 };
 
 export const app = express();
+app.set("trust proxy", 1);
 
 // 1. Security & Perimeter Middleware
 app.use(helmet());
